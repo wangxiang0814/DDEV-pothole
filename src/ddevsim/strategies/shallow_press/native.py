@@ -8,6 +8,7 @@ from ddevsim.units import si_factor
 from .controller import REQUIRED
 from .config import ShallowPressConfig
 from .actuation import CrawlActuation
+from .contact_kinematics import HUB_REQUIRED
 
 
 def low_speed_comparison(text,speed_m_s):
@@ -54,6 +55,10 @@ class NativePreviewBridge:
         self.strategy=strategy; self.names=tuple(exports); self.index={n:i for i,n in enumerate(exports)}
         self.config=getattr(strategy,'config',ShallowPressConfig())
         required=REQUIRED
+        if self.config.event.edge_damper_compensation:
+            required += tuple('Fd_'+wheel for wheel in ('L1', 'R1', 'L2', 'R2'))
+        if self.config.event.exit_contact_transport_blend:
+            required = tuple(dict.fromkeys(required+HUB_REQUIRED))
         self.factors={n:si_factor(n) for n in required}
         if any(n not in self.index for n in required): raise ValueError('missing native observation')
         self.step_s=step_s; self.delay=delay_s; self.history=deque(); self.last_tick=None
@@ -87,6 +92,9 @@ class NativePreviewBridge:
             row=dict(observed_time_s=observed,command_start_s=observed,command_end_s=t,
                      feedback_time_s=stamp,motor_feedback_time_s=motor_stamp)
             row.update({'diag_fast_load_n_'+w:float(v) for w,v in zip(('L1','R1','L2','R2'),self.actuation.load_correction)})
+            if self.config.event.edge_damper_compensation:
+                row.update({'diag_damper_compensation_n_'+w:float(v) for w,v in zip(
+                    ('L1','R1','L2','R2'),self.actuation.load_loop.damper_correction)})
             row.update({'exp_'+n:float(exports[i]) for i,n in enumerate(self.names)})
             names=tuple('IMP_MYUSM_'+w for w in ('L1','R1','L2','R2'))+tuple('IMP_FS_'+w for w in ('L1','R1','L2','R2'))+('IMP_STEER_SW',)
             row.update({'imp_'+n:v for n,v in zip(names,self.command)})

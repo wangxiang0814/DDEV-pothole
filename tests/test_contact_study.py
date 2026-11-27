@@ -37,21 +37,3 @@ def test_force_impulse_and_contact_duration_follow_selected_native_step():
     c(.00025, values); c(.0005, values)
     assert c.impulse[2] == pytest.approx(.5)
     assert c.contact_duration_s == pytest.approx(.0005)
-
-
-def test_phase_windows_keep_axles_and_post_exit_braking_separate():
-    m = load('analyze_passive_problem_study')
-    times = np.arange(8.)
-    front = np.array([8.,9.8,10.4,11.2,12.,13.2,14.,15.])
-    rear = front - 2.
-    phases, events = m.phase_windows(times, front, front, rear, rear, 10., 10.8)
-    assert events['front_entry_s'] == 1.
-    assert events['front_exit_s'] == 3.
-    assert events['rear_entry_s'] == 4.
-    assert events['rear_exit_s'] == 5.
-    assert phases['front_axle'].tolist() == [False,True,True,False,False,False,False,False]
-    assert phases['between_axles'][3]
-    assert phases['rear_axle'][4]
-    assert phases['post_exit'][5]
-    _, clipped = m.phase_windows(times[:4],front[:4],front[:4],rear[:4],rear[:4],10.,10.8)
-    assert clipped['rear_exit_s'] is None

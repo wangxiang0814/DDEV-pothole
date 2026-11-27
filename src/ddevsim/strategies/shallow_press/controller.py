@@ -52,9 +52,18 @@ class ShallowPressStrategy:
 
     def _drive_request(self,total,grade_torque,x,dt):return total
 
+    def _climb_assist_weight(self, speed):
+        return float(np.clip((self.speed_reference-speed)/max(.2*self.speed_reference,.03),0,1))
+
+    def _torque_priority(self, stations, lateral):
+        return None
+
     def _on_allocated(self,total,torques,dt):pass
 
     def _force_request(self,ff,feedback,x,j,load,dt):return ff+feedback
+
+    def _suspension_points(self, positions, velocity):
+        return positions + self.preview_s * velocity
 
     def step(self,observation):
         if self.context is None: raise RuntimeError('reset required')
@@ -125,13 +134,13 @@ class ShallowPressStrategy:
         coast=np.clip((edge_distance-.04)/.20,0,1)
         effective*=np.where(covered,coast,1.)
         velocity=max(x['Vx'],0)*np.array([math.cos(x['Yaw']),math.sin(x['Yaw'])])
-        points=np.column_stack((xs,ys))+self.preview_s*velocity
+        points=self._suspension_points(np.column_stack((xs,ys)),velocity)
         torque_preview=self.preview_s if c.torque_preview_s is None else c.torque_preview_s
         torque_points=np.column_stack((xs,ys))+torque_preview*velocity
         grade_torque=grade_torque_feedforward(torque_points,self.scene,self.filtered_load,radii,c.grade_torque_gain)
         # Preview climbing resistance only. The existing speed feedback owns
         # downhill braking; signed grade FF previously overbraked entry.
-        assist_weight=float(np.clip((self.speed_reference-x['Vx'])/max(.2*self.speed_reference,.03),0,1))
+        assist_weight=self._climb_assist_weight(x['Vx'])
         resistance=climb_resistance_envelope(torque_points,self.scene,self.filtered_load,radii,c.grade_torque_gain,
             c.climb_geometry_lag_m,[math.cos(x['Yaw']),math.sin(x['Yaw'])])
         climb_torque=resistance*assist_weight
@@ -139,7 +148,7 @@ class ShallowPressStrategy:
         total=self._drive_request(total,grade_torque,x,dt)
         if c.mode in ('full','traction'):
             torques=allocate_torque(total,effective,slip,x['Yaw']-self.origin['Yaw'],x['AVz'],
-                                    self.scene['friction'],radii,c.slip_gain)
+                                    self.scene['friction'],radii,c.slip_gain,priority=self._torque_priority(xs,ys))
         else: torques=np.full(4,total/4)
         self._on_allocated(total,torques,dt)
         geometric=wheel_support_height(points,self.scene)

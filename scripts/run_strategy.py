@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from ddevsim.runtime.registry import load_strategy
 from ddevsim.runtime.run_workspace import claim_run, run_worker, sha256_file, write_run_manifest
-from ddevsim.scenarios.approach import DEFAULT_INITIAL_DISTANCE_M, approach_distance, select_expert
+from ddevsim.scenarios.approach import approach_distance, select_expert
 from ddevsim.vehicle_profiles.tuned_ii import CENTERED_PAYLOAD_PROFILE_ID, DEFAULT_PROFILE, vehicle_identity
 
 
@@ -24,7 +24,7 @@ def main(argv=None):
     parser.add_argument('--run-id', default=None)
     parser.add_argument('--manifest', type=Path)
     parser.add_argument('--reference-model', type=Path)
-    parser.add_argument('--approach-distance-m', type=float, default=DEFAULT_INITIAL_DISTANCE_M)
+    parser.add_argument('--approach-distance-m', type=float)
     parser.add_argument('--lift-scene', type=Path, help='single-track wheel_lift scene JSON')
     parser.add_argument('--efficiency-profile', choices=('efficient', 'responsive'),
                         help='override the wheel_lift cycle timing profile')
@@ -75,10 +75,14 @@ def main(argv=None):
             parser.error('shallow_press uses --config and explicit --depth-m, not wheel_lift manifests')
         run_id=args.run_id or datetime.now().strftime('%Y%m%d_%H%M%S_%f')
         command=[sys.executable,str(ROOT/'scripts/run_shallow_preview.py'),
-                 '--case',args.case,'--run-id',run_id,
-                 '--approach-distance-m',str(distance_m)]+extra
+                 '--case',args.case,'--run-id',run_id]
+        if args.approach_distance_m is not None or '--adaptive-speed' not in extra:
+            command+=['--approach-distance-m',str(distance_m)]
+        command+=extra
         if args.demonstration_config:
             command+=['--demonstration-config',str(args.demonstration_config.resolve())]
+        if args.dynamics_episode_id:
+            command+=['--dynamics-episode-id',args.dynamics_episode_id]
         # Validate geometry/options in a separate process before claiming output.
         checked=subprocess.run(command+['--dry-run'],cwd=ROOT,capture_output=True,text=True)
         if checked.returncode:

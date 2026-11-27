@@ -9,10 +9,13 @@ from .preview import descent_resistance_envelope
 
 class EventCrawlStrategy(ShallowPressStrategy):
     supports_event_policy=True
+    policy_name = 'event_crawl'
+    task_version = 'event_crawl_v1'
 
     def reset(self,context):
         super().reset(context)
-        if self.config.policy!='event_crawl':raise ValueError('explicit event_crawl policy required')
+        if self.config.policy != self.policy_name:
+            raise ValueError('explicit '+self.policy_name+' policy required')
         e=self.config.event;self.tracker=WheelPhaseTracker(e,context.scenario_id);self.planner=EventSpeedPlanner(e)
         self.preview_s=e.suspension_preview_s;self.reference_bandwidth=e.suspension_bandwidth
         self.wheel_state=None;self.motor_context=None;self.event_record={};self.ceiling=float('inf')
@@ -42,10 +45,13 @@ class EventCrawlStrategy(ShallowPressStrategy):
             self.phase='COMPLETE' if self.completed else 'STOPPING'
             self.ceiling=0.;self.speed_target=0.;return 0.
         if self.phase=='LEVELING':self.ceiling=0.;self.speed_target=0.;return 0.
+        self.speed_target = self._running_target(xs)
+        return self.speed_target
+
+    def _running_target(self, xs):
         self.ceiling=speed_ceiling(xs,self.wheel_state['expected'],self.scene,self.config.event,
             planning_margin_m=self.planner.braking_margin_m())
-        self.speed_target=min(self.config.cruise_kph/3.6,self.ceiling)
-        return self.speed_target
+        return min(self.config.cruise_kph/3.6,self.ceiling)
 
     def _advance_speed(self,target,dt):
         self.speed_reference=self.planner.step(dt,target,float('inf'))
@@ -95,7 +101,7 @@ class EventCrawlStrategy(ShallowPressStrategy):
 
     def summary(self):
         summary=super().summary()
-        summary.update(policy='event_crawl',task_version='event_crawl_v1',
+        summary.update(policy=self.policy_name,task_version=self.task_version,
             wheel_state=self.wheel_state,event_settings=self.config.event.__dict__.copy(),
             motor_feedback_scope='BODY_LOCAL_ROLLING_PROXY')
         return summary

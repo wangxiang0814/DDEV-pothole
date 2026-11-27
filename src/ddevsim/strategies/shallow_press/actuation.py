@@ -6,6 +6,12 @@ refinement changes neither control sample period. No tire-force cancellation.
 import math
 import numpy as np
 from .fast_load import FastLoadFeedback
+from .contact_kinematics import WheelMotion
+from .traction import transfer_contact_torque
+
+
+CONTACT_TRUST = {'PREPARE': .8, 'ENTRY': .5, 'UNLOADED': 0.,
+                 'RECONTACT': .35, 'CLIMB': .50}
 
 
 def _clip(value,lower,upper):
@@ -20,7 +26,10 @@ class CrawlActuation:
         self.next_motor=0.;self.motor_ticks=0
         self.contact=np.zeros(4,bool);self.contact_since=np.full(4,np.nan)
         self.previous_slip=None;self.previous_slip_time=None;self.slip_acceleration=np.zeros(4)
-        self.load_loop=FastLoadFeedback(config) if config.fast_load_gain else None
+        self.previous_body_speed=None
+        self.body_acceleration=0.
+        self.wheel_motion=WheelMotion() if config.event.exit_contact_transport_blend else None
+        self.load_loop=FastLoadFeedback(config) if (config.fast_load_gain or config.event.edge_damper_compensation) else None
         self.load_correction=np.zeros(4)
         self.cap=np.array([config.torque_limit_nm]*4+[config.force_limit_n]*4+[math.radians(220)])
         self.rate=np.array([config.actuation_torque_rate_nm_s]*4+[config.force_rate_n_s]*4+[math.radians(400)])
@@ -31,7 +40,11 @@ class CrawlActuation:
         if stale:
             target[:]=0
             self.previous_slip=None;self.previous_slip_time=None;self.slip_acceleration[:]=0
+            self.previous_body_speed=None
+            self.body_acceleration=0.
             self.load_correction[:]=0
+            if self.wheel_motion is not None:
+                self.wheel_motion.reset()
         if t+1e-8>=self.next_motor:
             self.next_motor+=c.motor_period_s*max(1,math.floor((t-self.next_motor+1e-8)/c.motor_period_s)+1)
             self.motor_ticks+=1;desired=target[:4].copy()
@@ -44,6 +57,14 @@ class CrawlActuation:
                 # hard wheel-speed brake when gravity accelerates the body.
                 # Measured rolling velocity; outer feedback owns yaw correction.
                 local=feedback['Vx']-feedback['AVz']*np.array([feedback['Y_'+n]-feedback['Yo'] for n in w])
+                if self.wheel_motion is not None:
+                    rolling=self.wheel_motion.observe(stamp,feedback)
+                    station=np.array([feedback['X_'+n] for n in w])
+                    lateral=np.array([feedback['Y_'+n] for n in w])
+                    covered=abs(lateral-scene['center_y_m'])<scene['width_m']/2-scene['edge_transition_m']
+                    end=scene['start_station_m']+scene['length_m']
+                    exit_window=_clip((.25-abs(station-end))/.14,0.,1.)
+                    local+=c.event.exit_contact_transport_blend*covered*exit_window*_clip(rolling-local,-.25,.25)
                 slip=spin*radii-local
                 elapsed=0. if self.previous_slip_time is None else t-self.previous_slip_time
                 if self.previous_slip is None or not 0<elapsed<=2*c.motor_period_s:
@@ -67,7 +88,32 @@ class CrawlActuation:
                 # Slip correction must remain available during that ramp: a
                 # spinning wheel cannot wait120ms for braking to be restored.
                 # Total corrective torque still obeys load, amplitude and slew.
+                if c.fixed_reference and event_context is not None:
+                    held_speed = event_context.get('body_speed_at_outer_tick_m_s')
+                    if held_speed is not None:
+                        # Replace the held proportional error's delayed velocity
+                        # with the fresh one. The outer loop still owns the target
+                        # and integral, and contact/friction gates remain active.
+                        desired += float(_clip(c.speed_kp * (held_speed - feedback['Vx']), -150., 150.))
+                    if c.event.speed_accel_gain:
+                        speed=float(feedback['Vx'])
+                        if self.previous_body_speed is not None and 0.<elapsed<=2*c.motor_period_s:
+                            rate=float(_clip((speed-self.previous_body_speed)/elapsed,-8.,8.))
+                            self.body_acceleration += -math.expm1(-elapsed/.022)*(rate-self.body_acceleration)
+                        else:
+                            self.body_acceleration=0.
+                        self.previous_body_speed=speed
+                        reference_accel=event_context.get('reference_acceleration_m_s2',0.)
+                        depth=float(_clip((scene['depth_m']-.02)/.04,0.,1.))
+                        trim=float(_clip(c.event.speed_accel_gain*(reference_accel-self.body_acceleration),-180.,180.))
+                        desired+=depth*trim
                 nominal=_clip(desired,-limit*restored,limit*restored)
+                if c.event.state_torque_transfer and event_context is not None and event_context.get('phases'):
+                    phases=event_context['phases']
+                    stage_trust=np.array([CONTACT_TRUST.get(phase,1.) for phase in phases])
+                    gain=c.event.state_torque_transfer*float(_clip((scene['depth_m']-.015)/.025,0.,1.))
+                    trust=np.where(self.contact,1.-gain*(1.-stage_trust),0.)
+                    nominal=transfer_contact_torque(desired,limit*restored,trust)
                 desired=_clip(nominal+correction,-limit,limit)
                 if c.policy=='event_crawl' and event_context is not None:
                     phases=event_context.get('phases',[])
@@ -80,7 +126,9 @@ class CrawlActuation:
             if self.load_loop is not None and c.mode in ('full','suspension') and not stale:
                 w=('L1','R1','L2','R2')
                 get=lambda p:np.array([feedback[p+n] for n in w])
-                self.load_correction=self.load_loop.step(t,get('Fz_'),get('Jnc_'),get('X_'),get('Y_'),scene,c.motor_period_s)
+                damper_force = get('Fd_') if c.event.edge_damper_compensation else None
+                self.load_correction=self.load_loop.step(t,get('Fz_'),get('Jnc_'),get('X_'),get('Y_'),scene,
+                    c.motor_period_s,damper_force=damper_force)
         if stale:self.motor_target[:]=0
         if self.load_loop is not None and not stale:
             target[4:8]=_clip(target[4:8]+self.load_correction,-c.force_working_limit_n,c.force_working_limit_n)

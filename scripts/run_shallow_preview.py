@@ -1,7 +1,7 @@
 """Native expert-two preview/feedforward/feedback worker; one process per run."""
 import argparse
 import csv
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 from pathlib import Path
 import re
@@ -51,14 +51,17 @@ def main(argv=None):
     p.add_argument('--run-id',required=True)
     p.add_argument('--speed-kph',type=float)
     p.add_argument('--crossing-kph',type=float)
+    p.add_argument('--adaptive-speed',action='store_true',
+                   help='choose one target speed and adaptive suspension settings from pit geometry')
     p.add_argument('--length-m',type=float,default=.8)
     p.add_argument('--width-m',type=float)
-    p.add_argument('--approach-distance-m',type=float,default=DEFAULT_INITIAL_DISTANCE_M)
+    p.add_argument('--approach-distance-m',type=float,
+                   help='initial distance; fixed-speed runs size the approach automatically if omitted')
     p.add_argument('--friction',type=float,default=DRY_ROAD_FRICTION,choices=[DRY_ROAD_FRICTION])
-    p.add_argument('--duration-s',type=float,default=60)
+    p.add_argument('--duration-s',type=float)
     p.add_argument('--mode',choices=['full','passive','traction','suspension'])
     p.add_argument('--step-s',type=float,choices=[.0005,.00025,.000125,.0001,.00005,.00002,.00001],default=.0005)
-    p.add_argument('--delay-s',type=float,default=0)
+    p.add_argument('--delay-s',type=float,help='body feedback delay, defaults to 0.04 in adaptive mode')
     p.add_argument('--motor-delay-s',type=float,default=.002)
     p.add_argument('--contact-length-m',type=float,default=0,
                    help='independent comparison plant only; 0 preserves shared point contact')
@@ -78,10 +81,15 @@ def main(argv=None):
                    help='diagnostic: remove all commands before entry, never an expert acceptance run')
     p.add_argument('--claimed-output',action='store_true',help=argparse.SUPPRESS)
     p.add_argument('--demonstration-config',type=Path)
+    p.add_argument('--dynamics-episode-id',type=str,
+                   help='optional RAM-only dynamics upload through configured SSH')
     p.add_argument('--dry-run',action='store_true')
     a=p.parse_args(argv)
-    if not 0<a.depth_m<=.20 or not 20<=a.duration_s<=180:p.error('invalid research scene envelope')
-    if not 0<=a.delay_s<=.08 or not 0<=a.motor_delay_s<=.08 or not 0<=a.contact_length_m<=.3:p.error('invalid delay or comparison geometry')
+    if not 0<a.depth_m<=.20 or (a.duration_s is not None and not 20<=a.duration_s<=180):
+        p.error('invalid research scene envelope')
+    if ((a.delay_s is not None and not 0<=a.delay_s<=.08) or not 0<=a.motor_delay_s<=.08
+            or not 0<=a.contact_length_m<=.3):
+        p.error('invalid delay or comparison geometry')
     if a.tyre_low_speed_m_s is not None and not 0<a.tyre_low_speed_m_s<=2:p.error('invalid tyre low speed')
     if a.tire_model!='internal' and (a.tyre_low_speed_m_s is not None or a.contact_length_m):
         p.error('external comparison defines its own contact/low-speed model; cannot combine internal patches')
@@ -92,18 +100,54 @@ def main(argv=None):
     if a.demonstration_config:
         from ddevsim.demonstration.cameras import load_config
         capture=load_config(a.demonstration_config)
+    if a.adaptive_speed and a.config is None:
+        a.config=ROOT/'configs/shallow_press/adaptive_speed_expert_20261126.json'
     config=json.loads(a.config.read_text(encoding='utf-8')) if a.config else {}
+    if a.adaptive_speed:
+        config['policy']='adaptive_speed'
+    if a.delay_s is None:
+        a.delay_s=.04 if config.get('policy')=='adaptive_speed' else 0.
+    template=ROOT/('scenarios/shallow_press/'+a.case+'.json')
+    width=a.width_m if a.width_m is not None else (.9 if a.case=='right_track' else 1.8)
+    dimensions=dict(depth_m=a.depth_m,length_m=a.length_m,width_m=width)
+    if config.get('policy')=='adaptive_speed':
+        if a.speed_kph is not None or a.crossing_kph is not None:
+            p.error('adaptive speed selects its own reference; remove speed overrides')
+        from ddevsim.strategies.shallow_press.adaptive_speed import configure_adaptive
+        geometry=load_case(template,**dimensions).geometry
+        try:
+            config,a.speed_selection=configure_adaptive(a.case,asdict(geometry),config,config.pop('adaptive',{}))
+        except (ValueError,TypeError) as exc:
+            p.error(str(exc))
+    if config.get('policy') == 'fixed_speed' and a.speed_kph is not None and a.crossing_kph is None:
+        a.crossing_kph = a.speed_kph
     config.update({k:v for k,v in dict(cruise_kph=a.speed_kph,crossing_kph=a.crossing_kph,mode=a.mode,diagnostic_torque_rate_nm_s=a.diagnostic_torque_rate_nm_s).items() if v is not None})
     config=ShallowPressConfig(**config)
     if a.road_callback!='none' and config.diagnostic_torque_rate_nm_s is not None:
         p.error('road callback interface comparisons require the aligned torque capability')
-    case=load_case(ROOT/('scenarios/shallow_press/'+a.case+'.json'),depth_m=a.depth_m,
-                  length_m=a.length_m,width_m=a.width_m if a.width_m is not None else (.9 if a.case=='right_track' else 1.8),
-                  approach_distance_m=a.approach_distance_m,stop_s=a.duration_s,fixed_origin=True)
+    distance = a.approach_distance_m
+    if config.fixed_reference:
+        from ddevsim.strategies.shallow_press.fixed_speed import run_up_distance
+        run_up = run_up_distance(config)
+        if distance is None:
+            distance = run_up
+    elif distance is None:
+        distance = DEFAULT_INITIAL_DISTANCE_M
+    if a.duration_s is None:
+        a.duration_s=60.
+        if config.policy=='adaptive_speed':
+            a.duration_s=min(180.,max(40.,12.+(distance+a.length_m+4.)/(config.crossing_kph/3.6)))
+    case=load_case(template,**dimensions,approach_distance_m=distance,stop_s=a.duration_s,fixed_origin=True)
+    if config.fixed_reference:
+        case = replace(case, geometry=replace(case.geometry,
+                       road_run_out_m=max(case.geometry.road_run_out_m, run_up + 5.)))
     if a.dry_run:
-        print(json.dumps(dict(strategy='shallow_press',route='PREVIEW_FEEDFORWARD_FEEDBACK',config=asdict(config),
+        prepared=dict(strategy='shallow_press',route='PREVIEW_FEEDFORWARD_FEEDBACK',config=asdict(config),
             scene=asdict(case.geometry),tire_model=a.tire_model,road_callback=a.road_callback,
-            body_feedback_delay_s=a.delay_s,motor_feedback_delay_s=a.motor_delay_s)))
+            body_feedback_delay_s=a.delay_s,motor_feedback_delay_s=a.motor_delay_s)
+        if config.policy=='adaptive_speed':
+            prepared['speed_selection']=a.speed_selection
+        print(json.dumps(prepared))
         return 0
     if a.claimed_output:
         run=ROOT/'runs/shallow_press'/a.case/a.run_id
@@ -180,7 +224,13 @@ def execute_run(a,config,case,run,capture):
         txt,n=re.subn(r'(?m)^tstep\s+[-+0-9.eE]+$','tstep '+str(a.step_s),txt)
         if n!=1:raise ValueError('native step declaration missing')
         path.write_text(txt,encoding='utf-8')
-    if config.policy=='event_crawl':
+    if config.policy=='adaptive_speed':
+        from ddevsim.strategies.shallow_press.adaptive_speed import AdaptiveSpeedStrategy
+        strategy=AdaptiveSpeedStrategy()
+    elif config.policy == 'fixed_speed':
+        from ddevsim.strategies.shallow_press.fixed_speed import FixedSpeedStrategy
+        strategy = FixedSpeedStrategy()
+    elif config.policy=='event_crawl':
         from ddevsim.strategies.shallow_press.event_controller import EventCrawlStrategy
         strategy=EventCrawlStrategy()
     else:strategy=ShallowPressStrategy()
@@ -191,6 +241,10 @@ def execute_run(a,config,case,run,capture):
     sources=[Path(__file__).resolve()]+[ROOT/'src/ddevsim/strategies/shallow_press'/n for n in
         ('preview.py','config.py','controller.py','traction.py','native.py','actuation.py','assessment.py','tire_comparison.py','body_control.py','contact_kinematics.py','suspension_geometry.py','fast_load.py',
          'event_config.py','event_phases.py','event_speed.py','event_controller.py','event_assessment.py','road_callback.py')]
+    if config.fixed_reference:
+        sources.append(ROOT/'src/ddevsim/strategies/shallow_press/fixed_speed.py')
+    if config.policy=='adaptive_speed':
+        sources.append(ROOT/'src/ddevsim/strategies/shallow_press/adaptive_speed.py')
     sources += [ROOT/'src/ddevsim'/n for n in ('units.py','cosim.py','chassis_contact.py')]
     sources += [ROOT/'src/ddevsim'/n for n in ('solver_api.py','pothole_case.py','vehicle_case.py','visual_mesh.py',
         'scenarios/pit.py','scenarios/builder.py','scenarios/parameters.py','vehicle_profiles/tuned_ii.py',
@@ -229,24 +283,38 @@ def execute_run(a,config,case,run,capture):
                 coast_started[0]=t
             if coast_started[0] is not None:return (0.,)*9
         return bridge(t,exports)
+    dynamics=None
+    if a.dynamics_episode_id:
+        from ddevsim.dynamics_data.expert_capture import ExpertCapture
+        dynamics=ExpertCapture(manifest['import_names'],manifest['export_names'],
+                               native_log_period_s=.001,max_duration_s=a.duration_s,
+                               keep_assessment_log=True)
     try:
-        native=run_stepwise(run/'model/simfile.sim',probe if a.probe else command,run/'native_1ms.csv',
+        native=run_stepwise(run/'model/simfile.sim',probe if a.probe else command,
+            None if dynamics else run/'native_1ms.csv',
             manifest['import_names'],manifest['export_names'],log_decimation=round(.001/a.step_s),
+            transition_sink=dynamics.on_transition if dynamics else None,
+            log_sink=dynamics.on_log if dynamics else None,
             demonstration_dir=(run/'demonstration') if capture and capture['enabled'] else None)
         if native['error_message'] or not native['reached_configured_stop']:raise RuntimeError(str(native))
         if a.probe: result=dict(status='PROBE_ONLY',simulation_pass=False,acceptance_pass=False)
         else:
-            values=read_native_log(run/'native_1ms.csv')
-            if config.policy=='event_crawl':
+            values=dynamics.structured_log() if dynamics else read_native_log(run/'native_1ms.csv')
+            if config.fixed_reference:
+                from ddevsim.strategies.shallow_press.event_assessment import assess_fixed_speed
+                result = assess_fixed_speed(values, asdict(case.geometry), strategy.summary(),
+                                            config, strategy.records, case_id=a.case)
+            elif config.policy=='event_crawl':
                 from ddevsim.strategies.shallow_press.event_assessment import assess_event
                 result=assess_event(values,asdict(case.geometry),strategy.summary(),config,strategy.records,case_id=a.case)
             else:result=assess(values,asdict(case.geometry),strategy.summary(),config.settle_s,config.crossing_kph)
             if config.diagnostic_torque_rate_nm_s is not None:
                 result=capability_diagnostic(result,values,config.actuation_torque_rate_nm_s)
-            with (run/'control_intervals.csv').open('x',newline='',encoding='utf-8') as f:
-                w=csv.DictWriter(f,fieldnames=list(bridge.rows[0])); w.writeheader(); w.writerows(bridge.rows)
+            if dynamics is None:
+                with (run/'control_intervals.csv').open('x',newline='',encoding='utf-8') as f:
+                    w=csv.DictWriter(f,fieldnames=list(bridge.rows[0])); w.writeheader(); w.writerows(bridge.rows)
             (run/'control_diagnostics.json').write_text(json.dumps(strategy.records,indent=2,allow_nan=False)+'\n',encoding='utf-8')
-            if config.policy=='event_crawl':
+            if config.policy!='legacy':
                 digest=sha256_file(run/'control_diagnostics.json')
                 result['control_diagnostics_sha256']=digest;manifest['control_diagnostics_sha256']=digest
             if a.coast_contact_probe:
@@ -261,7 +329,22 @@ def execute_run(a,config,case,run,capture):
             result=model_diagnostic_result(result)
         result.update(strategy_id='shallow_press',native=native,scene=asdict(case.geometry),config=asdict(config),
             plant=plant,capability=config.capability_metadata(),input_provenance_sha256=manifest['input_provenance_sha256'],
-            native_csv_sha256=sha256_file(run/'native_1ms.csv'),model_sha256=manifest['final_model_sha256'])
+            native_csv_sha256=None if dynamics else sha256_file(run/'native_1ms.csv'),
+            model_sha256=manifest['final_model_sha256'])
+        if config.policy=='adaptive_speed':
+            from ddevsim.strategies.shallow_press.adaptive_speed import training_candidate
+            result['speed_selection']=a.speed_selection
+            result['expert_training']=training_candidate(result)
+            manifest['expert_training']=result['expert_training']
+        if dynamics is not None and (config.policy!='adaptive_speed' or result['expert_training']['eligible']):
+            result['dynamics_episode']=dynamics.send(a.dynamics_episode_id,
+                scenario_id='S1_shallow_press',scenario_parameters=asdict(case.geometry),
+                vehicle_model=run/'model/run_all.par',expert_strategy='shallow_press',
+                native_result=native,strategy_result=result,random_seed=None)
+            from ddevsim.dynamics_data.expert_capture import prune_native_output
+            result['native_temp_pruned_files']=prune_native_output(run)
+        elif dynamics is not None:
+            result['dynamics_episode']={'status':'SKIPPED_EXPERT_SCREEN'}
         (run/'result.json').write_text(json.dumps(result,indent=2,allow_nan=False)+'\n',encoding='utf-8')
         manifest.update(run_status='COMPLETED',task_status=result['status'],acceptance_pass=False,
             simulation_pass=result['simulation_pass'],result_sha256=sha256_file(run/'result.json'))

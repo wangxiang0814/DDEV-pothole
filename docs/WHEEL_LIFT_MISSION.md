@@ -31,16 +31,7 @@
 
 发布基线 `configs/wheel_lift/centered_payload_release.json`：**不启用倒车重定位**，只保留有文档的前轮抬轮阶段姿态门限 8.6°。
 
-| 工况（长×宽×深 cm / 横移 / 距坑 m） | 右侧任务级 | 右侧原验收 | 左侧任务级 | 左侧原验收 |
-|---|---|---|---|---|
-| 80×90×20 / 0 / 12 | PASS | PASS | PASS | PASS |
-| 50×50×10 / +5 / 10 | PASS | PASS | PASS | FAIL（直线） |
-| 50×50×40 / −5 / 15 | PASS | PASS | PASS | PASS |
-| 100×100×10 / −20 / 10 | PASS | PASS | PASS | FAIL（直线） |
-| 100×100×40 / +20 / 15 | PASS | FAIL（直线） | PASS | PASS |
-| 80×90×40 / 0 / 12 | PASS | PASS | PASS | PASS |
-
-以上为早期发布批次的记录。最新本机复核使用 `runs/_batches/centered_release7_20261113`，覆盖相同六组场景及第二个噪声种子的三个配对场景。18 轮全部通过任务级验收，其中 9 轮通过原完整验收。前轮过坑最小净空约 2.48–3.30 cm，后轮约 3.52–5.53 cm。原验收失败项包括后轮坑区速度、横向偏差和个别轮次的后轮 ZMP 裕度。[逐轮结果](../evidence/static_fr_ii/centered_release7_mission_audit.json)
+最新本机复核使用 `runs/_batches/centered_release7_20261113`，覆盖相同六组场景及第二个噪声种子的三个配对场景。18 轮全部通过任务级验收，其中 9 轮通过原完整验收。前轮过坑最小净空约 2.48–3.30 cm，后轮约 3.52–5.53 cm。原验收失败项包括后轮坑区速度、横向偏差和个别轮次的后轮 ZMP 裕度。[逐轮结果](../evidence/static_fr_ii/centered_release7_mission_audit.json) · [20 ms 响应样本索引](../evidence/static_fr_ii/release_response_20ms.json)
 
 > 倒车重定位（`--rear-reposition-back-m`）曾用于评估长坑入口跑道（可把后轮加速跑道从 0.34 m 增到 0.69 m），按用户 2026-11-13 要求**不启用**：默认值 0，发布配置与采样基线均不使用，代码保留为显式可选实验项。
 

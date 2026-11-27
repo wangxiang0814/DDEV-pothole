@@ -15,4 +15,4 @@
 
 模型参数可追溯至 `models/corner_module_ddev/run_all.par`、`source_manifest.json` 和 `interface_contract.json`。原车型及后续隔离试验均未配真实电机/丝杠规格。旧移动越坑控制器 `expert_controller.py` 中 `force_limit_static_multiple=5.0`、`force_slew_time_s=0.4 s` 是**软件限幅**；静态 FR 诊断另用 `static_wheel_lift/config.py` 中的阶段配置，不能把两套参数混为硬件能力。
 
-静态抬轮的可移植证据车型位于 `evidence/static_fr_ii/model`，相对当前基准 I_I 车型，仅在隔离副本中将现有 200 kg 后部载荷后移 350 mm、左移 500 mm，并设置平坦物理路面和静止制动。成功保持段三轮轮载和力见[结果摘要](../evidence/static_fr_ii/lift_summary.json)。该结果尚不证明低速蠕行稳定或真实硬件可实现。
+两套专家的车型源位于 `evidence/static_fr_ii/model`。抬轮发布基线使用居中配载，下压使用独立 MF52/3114 轮胎研究版本。见[当前车型与策略架构](ARCHITECTURE.md)。

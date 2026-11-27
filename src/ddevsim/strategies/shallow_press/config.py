@@ -56,7 +56,7 @@ class ShallowPressConfig:
         for item in fields(self):
             value=getattr(self,item.name)
             if item.name=='policy':
-                if value not in ('legacy','event_crawl'):raise ValueError('invalid shallow policy')
+                if value not in ('legacy','event_crawl','fixed_speed','adaptive_speed'):raise ValueError('invalid shallow policy')
             elif item.name=='event':
                 if not isinstance(value,EventCrawlConfig):
                     if not isinstance(value,Mapping):raise ValueError('event settings must be a mapping')
@@ -73,7 +73,18 @@ class ShallowPressConfig:
                 if value not in ('full','passive','traction','suspension'): raise ValueError('invalid mode')
             elif item.name in ('torque_preview_s','attitude_damping_gain','diagnostic_torque_rate_nm_s') and value is None:continue
             elif not math.isfinite(value) or value<0: raise ValueError('invalid '+item.name)
-        if abs(self.control_period_s-.02)>1e-10 or not 0<self.crossing_kph<=self.cruise_kph<=10:
+        if self.fixed_reference:
+            minimum=.6 if self.policy=='adaptive_speed' else 3.
+            if not minimum <= self.cruise_kph == self.crossing_kph <= 25.:
+                raise ValueError('fixed speed requires an aligned target within the policy range')
+        elif not 0<self.crossing_kph<=self.cruise_kph<=10:
+            raise ValueError('invalid speed or period')
+        if not self.fixed_reference and (self.event.edge_damper_compensation
+                                             or self.event.climb_feedforward_floor or self.event.exit_load_reduction
+                                             or self.event.exit_torque_redistribution or self.event.speed_accel_gain
+                                             or self.event.exit_contact_transport_blend or self.event.state_torque_transfer):
+            raise ValueError('edge compensation requires fixed speed')
+        if abs(self.control_period_s-.02)>1e-10:
             raise ValueError('invalid speed or period')
         if self.settle_s<2 or self.max_age_s<=0 or self.acceleration_m_s2<=0:
             raise ValueError('static calibration window, observation age and acceleration must be positive')
@@ -91,6 +102,10 @@ class ShallowPressConfig:
             raise ValueError('body leveling needs full modal feedback and1..10s transition')
         if self.diagnostic_torque_rate_nm_s is not None and not 1000<self.diagnostic_torque_rate_nm_s<=50000:
             raise ValueError('diagnostic torque slew must be above baseline and at most50000')
+
+    @property
+    def fixed_reference(self):
+        return self.policy in ('fixed_speed','adaptive_speed')
 
     @property
     def actuation_torque_rate_nm_s(self):

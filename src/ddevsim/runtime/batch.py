@@ -54,7 +54,8 @@ def describe_job(job: BatchJob, returncode: int) -> dict:
     for filename, keys in (
         ('run_manifest.json', ('run_status', 'task_status', 'simulation_pass', 'acceptance_pass',
                                'demonstration')),
-        ('result.json', ('status', 'simulation_pass', 'acceptance_pass')),
+        ('result.json', ('status', 'simulation_pass', 'acceptance_pass', 'speed_selection',
+                         'expert_training')),
     ):
         path = folder / filename
         if path.is_file():

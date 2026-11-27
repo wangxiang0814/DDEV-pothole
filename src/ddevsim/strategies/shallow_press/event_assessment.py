@@ -26,7 +26,7 @@ def envelope_series(xs,expected,scene,c):
     return np.where(active,np.minimum(cap,c.pit_kph/3.6),cap)
 
 
-def event_checks(values,scene,summary,config,diagnostics,*,case_id):
+def event_checks(values,scene,summary,config,diagnostics,*,case_id,task_version='event_crawl_v1'):
     """Independent event checks; no controller phase label is passage truth."""
     e=config.event;t=np.asarray(values['time_s']);dt=float(np.median(np.diff(t)))
     x=lambda n:np.asarray(values['exp_'+n],float)*si_factor(n)
@@ -41,7 +41,7 @@ def event_checks(values,scene,summary,config,diagnostics,*,case_id):
     references=np.array([r.get('speed_reference_m_s',float('nan')) for r in diagnostics],float)
     valid=(len(times)>0 and np.isfinite(times).all() and np.all(np.diff(times)>0) and
         times[0]<=config.settle_s+.03 and times[-1]>=t[-1]-.04 and np.max(np.diff(times),initial=0)<=.031 and
-        summary.get('task_version')=='event_crawl_v1' and
+        summary.get('task_version')==task_version and
         all(len(r.get('event',{}).get('phases',[]))==4 for r in diagnostics) and
         np.isfinite(references).all() and np.all(references>=0))
     reference=np.interp(t,times,references) if valid else np.zeros(len(t))
@@ -105,4 +105,55 @@ def assess_event(values,scene,summary,config,diagnostics,*,case_id):
         legacy_assessment=dict(task_version='constant_speed_v1',status=legacy['status'],criteria=legacy['criteria'],
             requested_crossing_kph=config.crossing_kph,exit_progress=legacy['exit_progress']),
         task_change='Variable spatial speed envelope and finite progress replace constant mean speed and fixed-speed exit-pause gate; physical limits unchanged')
+    return result
+
+
+def assess_fixed_speed(values, scene, summary, config, diagnostics, *, case_id):
+    """Screen fixed-target tracking from raw motion and commanded reference."""
+    target = config.crossing_kph
+    result = assess(values, scene, summary, config.settle_s, target)
+    event_criteria, event_metrics = event_checks(
+        values, scene, summary, config, diagnostics, case_id=case_id, task_version='fixed_speed_v1')
+    criteria = dict(result['criteria'])
+    criteria.pop('speed_tracking')
+    criteria.update({key: event_criteria[key] for key in (
+        'event_diagnostics_complete', 'phase_completion', 'event_scene_coverage', 'finite_progress')})
+
+    stations = np.column_stack([values['exp_X_'+w] for w in WHEELS])
+    expected = required_wheels(case_id)
+    start = scene['start_station_m']
+    radius = config.event.radius_m
+    relevant = stations[:, expected]
+    t = values['time_s']
+    passage = ((t >= config.settle_s) & (relevant.max(axis=1) >= start-radius) &
+               (relevant.min(axis=1) <= start+scene['length_m']+radius))
+    speed = values['exp_Vx'][passage] * si_factor('Vx') * 3.6
+    reference_error = None
+    if speed.size and event_criteria['event_diagnostics_complete']:
+        reference_kph = 3.6 * np.interp(t[passage], [r['time_s'] for r in diagnostics],
+                                       [r['speed_reference_m_s'] for r in diagnostics])
+        reference_error = float(np.max(abs(reference_kph - target)))
+    error = abs(speed - target)
+    p95 = float(np.percentile(error, 95)) if speed.size else None
+    peak = float(error.max()) if speed.size else None
+    p95_limit = max(.35, .10 * target)
+    peak_limit = max(.75, .20 * target)
+    criteria.update(
+        fixed_speed_reference=reference_error is not None and reference_error <= .05,
+        fixed_speed_tracking=p95 is not None and p95 <= p95_limit and peak <= peak_limit,
+        fixed_speed_entry=speed.size > 0 and abs(float(speed[0])-target) <= p95_limit,
+    )
+    metrics = dict(result['metrics'], fixed_speed_target_kph=target,
+                   fixed_speed_reference_peak_error_kph=reference_error,
+                   fixed_speed_p95_error_kph=p95, fixed_speed_peak_error_kph=peak,
+                   fixed_speed_entry_kph=float(speed[0]) if speed.size else None,
+                   fixed_speed_min_kph=float(speed.min()) if speed.size else None,
+                   fixed_speed_max_kph=float(speed.max()) if speed.size else None,
+                   fixed_speed_p95_limit_kph=p95_limit, fixed_speed_peak_limit_kph=peak_limit,
+                   event_raw_crossings=event_metrics['event_raw_crossings'])
+    passed = all(criteria.values())
+    result.update(criteria=criteria, metrics=metrics, simulation_pass=passed,
+                  status='SIMULATION_PASS' if passed else 'FAIL',
+                  task_version='fixed_speed_v1', assessment_revision='fixed_speed_reference_v1',
+                  scope='FIXED_TARGET_SPEED_PARAMETERIZED_SCREEN')
     return result

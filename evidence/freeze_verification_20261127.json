@@ -1,0 +1,22 @@
+{
+  "check_date": "2026-11-27",
+  "scope": "frozen_release_native_smoke",
+  "batch": 2,
+  "wheel_lift": {
+    "path": "runs/wheel_lift/seed_repeat/freeze1127_lift_check",
+    "status": "PASS",
+    "mission_pass": true,
+    "result_sha256": "ed579116dde98226f7041987969f5ae35974aeb6191026f6fc1c74ec5d9115d3",
+    "native_sha256": "9b665b605685e1ed03ab7302b69153b66c6365a6fa8c32a0c7529277f09acf09",
+    "front_clearance_m": null,
+    "rear_clearance_m": null
+  },
+  "shallow_press": {
+    "path": "runs/shallow_press/right_track/freeze1127_press_check",
+    "status": "SIMULATION_PASS",
+    "training_eligible": true,
+    "target_kph": 3.0,
+    "result_sha256": "8a93b584b3d22192e9950e680ba218fe7fa84891c44d4c8ff800e065698889b8",
+    "native_sha256": "08a44860e282af92f485af5fcc390f360336d140306390e3ed377a91d953f1b0"
+  }
+}

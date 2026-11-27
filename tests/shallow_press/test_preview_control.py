@@ -179,3 +179,23 @@ def test_preview_schedule_uses_requested_speed_without_transient_gain_switches()
     with pytest.raises(ValueError):controller(preview_schedule=[[5,.2,8],[3,.1,20]])
 
 
+def test_torque_allocation_prefers_stable_axle_and_keeps_side_demands():
+    request = allocate_torque(400., np.full(4, 3300.), np.zeros(4), 0., 0., .7,
+                              np.full(4, .263), priority=np.array([.2, .2, 1., 1.]))
+    assert np.allclose(request[[0,2]].sum(), 200.)
+    assert np.allclose(request[[1,3]].sum(), 200.)
+    assert request[2] > 4*request[0]
+    assert request[3] > 4*request[1]
+
+
+def test_fast_state_torque_transfer_preserves_each_side_and_contact_limits():
+    from ddevsim.strategies.shallow_press.traction import transfer_contact_torque
+
+    authority = np.array([0., 150., 250., 250.])
+    trust = np.array([0., .35, 1., 1.])
+    desired = np.array([50., 70., 50., 40.])
+    drive = transfer_contact_torque(desired, authority, trust)
+    assert np.allclose(drive, [0., 24.5, 100., 85.5])
+    assert np.allclose(transfer_contact_torque(-desired, authority, trust), -drive)
+    reduced = transfer_contact_torque(desired, np.array([0., 50., 60., 60.]), trust)
+    assert np.allclose(reduced, [0., 50., 60., 60.])

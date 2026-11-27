@@ -1,0 +1,49 @@
+{
+  "rows": 12860,
+  "time_s": "Original solver time",
+  "channel_units": "Original TruckSim units; Vx km/h, Az_SM g, angles deg, X m, Fz N, Jnc mm, FsExt N",
+  "source_rows": [
+    {
+      "run_id": "adaptive1126_r8_wide_verify_d01_v25",
+      "local_original": "runs/shallow_press/wide/adaptive1126_r8_wide_verify_d01_v25/native_1ms.csv",
+      "original_sha256": "4ec518aec05ce20c3dd33ffd55cdada1ee5f3c5daefa35f5bb4f07770ca37d62",
+      "retained_rows": 2001,
+      "source_stride": 20
+    },
+    {
+      "run_id": "adaptive1126_r10_wide_verify_d02",
+      "local_original": "runs/shallow_press/wide/adaptive1126_r10_wide_verify_d02/native_1ms.csv",
+      "original_sha256": "4c000572644edad62a94e7b70573c28e6f10a3373b1e2c2c508b183e97566876",
+      "retained_rows": 2001,
+      "source_stride": 20
+    },
+    {
+      "run_id": "adaptive1126_r9_right_track_verify_d03_v03",
+      "local_original": "runs/shallow_press/right_track/adaptive1126_r9_right_track_verify_d03_v03/native_1ms.csv",
+      "original_sha256": "08a44860e282af92f485af5fcc390f360336d140306390e3ed377a91d953f1b0",
+      "retained_rows": 2001,
+      "source_stride": 20
+    },
+    {
+      "run_id": "adaptive1126_r9_wide_short_d04",
+      "local_original": "runs/shallow_press/wide/adaptive1126_r9_wide_short_d04/native_1ms.csv",
+      "original_sha256": "6cda5f034c85413360c1ddda7e094d33dc7ecb997cf6e6bfcbe2451510c30341",
+      "retained_rows": 2001,
+      "source_stride": 20
+    },
+    {
+      "run_id": "adaptive1126_r8_right_track_verify_d06",
+      "local_original": "runs/shallow_press/right_track/adaptive1126_r8_right_track_verify_d06/native_1ms.csv",
+      "original_sha256": "c9f75f39f645d2ff60a61e95cbd84b30c29bdb4da617ae417a817ac29497b90f",
+      "retained_rows": 2225,
+      "source_stride": 20
+    },
+    {
+      "run_id": "adaptive1126_r5_wide_trim_d06",
+      "local_original": "runs/shallow_press/wide/adaptive1126_r5_wide_trim_d06/native_1ms.csv",
+      "original_sha256": "1bbe8424406dc09bed9a2923e7f506c22b9bec277d1eb7d41430d50428e63bb4",
+      "retained_rows": 2631,
+      "source_stride": 20
+    }
+  ]
+}

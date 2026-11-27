@@ -36,10 +36,16 @@ def verified_run(run):
         'provenance':sha(run/'input_provenance.json')==result['input_provenance_sha256']==manifest['input_provenance_sha256'],
         'plant':result['plant']==manifest['plant'],
         'complete':manifest['run_status']=='COMPLETED' and result['native']['reached_configured_stop']}
-    if result.get('assessment_revision') in ('raw_events_reference_v2','raw_events_reference_v3'):
+    if result.get('assessment_revision') in ('raw_events_reference_v2','raw_events_reference_v3','fixed_speed_reference_v1'):
         path=run/'control_diagnostics.json'
         checks['diagnostics']=(path.is_file() and sha(path)==result.get('control_diagnostics_sha256')==manifest.get('control_diagnostics_sha256'))
         checks['effective_config']=result['config']==manifest['effective_config']
+    if result.get('config',{}).get('policy')=='adaptive_speed':
+        selection=result.get('speed_selection',{})
+        checks['adaptive_speed_selection']=(selection==manifest['diagnostic_options'].get('speed_selection')
+            and selection.get('target_kph')==result['config']['crossing_kph'])
+        checks['expert_training']=('expert_training' in result and
+            result['expert_training']==manifest.get('expert_training'))
     if 'contact_callback' in result:
         callback=result['contact_callback']
         checks['contact_callback_summary']=sha(run/'contact_callback.json')==callback['summary_sha256']
@@ -110,11 +116,15 @@ def plot_comparison(before,after,output):
 
 def case_index_lines(rows):
     event=bool(rows) and all(r.get('task_version')=='event_crawl_v1' for r in rows)
+    fixed=bool(rows) and all(r.get('task_version')=='fixed_speed_v1' for r in rows)
     lines=['# 固定参数验证工况索引','',
         '所有视频为原生历史，未导出视频文件。MF52采纳身份以各运行plant元数据为准；SIMULATION_PASS仅指参数化研究筛查，能力扫描不计入基线通过。','']
     if event:
         lines+=['本任务允许关键坑沿主动降速；接近速度不代表恒定坑内速度能力。','',
             '|工况名称|类别|坑深cm|接近速度km/h|实际坑区均速/峰值km/h|筛查|未通过项目|',
+            '|---|---|---:|---:|---:|---|---|']
+    elif fixed:
+        lines+=['|工况名称|类别|坑深cm|固定目标km/h|实际过坑范围km/h|筛查|未通过项目|',
             '|---|---|---:|---:|---:|---|---|']
     else:
         lines+=['|工况名称|类别|坑深cm|目标km/h|筛查|未通过项目|','|---|---|---:|---:|---|---|']
@@ -123,6 +133,11 @@ def case_index_lines(rows):
         if event:
             m=row['metrics']
             speed='%g|%.3f / %.3f'%(row['requested_approach_kph'],m['crossing_mean_kph'],m['crossing_max_kph'])
+        elif fixed:
+            metrics = row['metrics']
+            lo, hi = metrics['fixed_speed_min_kph'], metrics['fixed_speed_max_kph']
+            span = '%.3f–%.3f' % (lo, hi) if lo is not None and hi is not None else '—'
+            speed = '%g|%s' % (metrics['fixed_speed_target_kph'], span)
         lines.append('|%s|%s/%s|%g|%s|%s|%s|'%(row['run_id'],row['case'],row['kind'],
             row['depth_m']*100,speed,row['status'],', '.join(row['failed_criteria']) or '—'))
     return lines+['','播放：`python scripts/open_run_visualizer.py runs/shallow_press/<case>/<run_id>`。',

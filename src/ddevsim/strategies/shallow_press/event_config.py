@@ -28,6 +28,13 @@ class EventCrawlConfig:
     contact_force_floor_n: float=1000.
     recontact_ff_scale: float=.2
     climb_ff_scale: float=.35
+    edge_damper_compensation: float=0.
+    climb_feedforward_floor: float=0.
+    exit_load_reduction: float=0.
+    exit_contact_transport_blend: float=0.
+    exit_torque_redistribution: float=0.
+    state_torque_transfer: float=0.
+    speed_accel_gain: float=0.
     descent_brake_gain: float=0.
     descent_lead_m: float=0.
     allocation_antiwindup_gain: float=0.
@@ -56,6 +63,18 @@ class EventCrawlConfig:
         if not 0<self.entry_load_deviation<1 or self.descent_brake_gain>2:
             raise ValueError('invalid entry evidence or braking gain')
         if self.descent_lead_m>self.radius_m:raise ValueError('descent window exceeds tire radius')
+        if self.edge_damper_compensation > .5 or self.climb_feedforward_floor > 1.:
+            raise ValueError('fixed-speed edge compensation exceeds research bounds')
+        if self.exit_load_reduction > .65:
+            raise ValueError('exit load reduction must leave a positive support target')
+        if self.exit_contact_transport_blend > 1.:
+            raise ValueError('contact transport blend must be within 0..1')
+        if self.exit_torque_redistribution > .95:
+            raise ValueError('climbing wheels must retain a positive allocation weight')
+        if self.state_torque_transfer > 1.:
+            raise ValueError('state torque transfer must be within 0..1')
+        if self.speed_accel_gain > 220.:
+            raise ValueError('longitudinal acceleration feedback exceeds research bounds')
 
 
 def four(value):
