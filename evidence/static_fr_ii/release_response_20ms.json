@@ -1,0 +1,21 @@
+{
+  "rows": 8634,
+  "time_s": "Original solver time",
+  "channel_units": "Original TruckSim units; Vx km/h, Az_SM g, angles deg, X m, Fz N, Jnc mm, FsExt N",
+  "source_rows": [
+    {
+      "run_id": "rel7_001_left_20261113",
+      "local_original": "runs/wheel_lift/seed_repeat/rel7_001_left_20261113/native_5ms.csv",
+      "original_sha256": "8c62de66cb47493a0f5f4fef8a129c7d0af5b4cfb923931ce4cff873c5378944",
+      "retained_rows": 4307,
+      "source_stride": 4
+    },
+    {
+      "run_id": "rel7_001_right_20261113",
+      "local_original": "runs/wheel_lift/seed_repeat/rel7_001_right_20261113/native_5ms.csv",
+      "original_sha256": "9b665b605685e1ed03ab7302b69153b66c6365a6fa8c32a0c7529277f09acf09",
+      "retained_rows": 4327,
+      "source_stride": 4
+    }
+  ]
+}

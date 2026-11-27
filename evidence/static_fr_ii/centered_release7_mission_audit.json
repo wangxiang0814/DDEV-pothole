@@ -1,0 +1,517 @@
+{
+  "batch": "runs/_batches/centered_release7_20261113/summary.json",
+  "runs": [
+    {
+      "run": "rel7_001_right_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.029229086999999987,
+      "rear_clearance_m": 0.044474208000000015,
+      "legacy_task_status": "PASS",
+      "scenario": {
+        "start_station_m": 12.0,
+        "length_m": 0.8,
+        "width_m": 0.9,
+        "depth_m": 0.2,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 12.0,
+        "side": "right",
+        "center_y_m": -0.63,
+        "wheel_sequence": [
+          "FR",
+          "RR"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 10.78
+      },
+      "failed_full_criteria": [],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_001_left_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.024912877,
+      "rear_clearance_m": 0.05412039699999999,
+      "legacy_task_status": "PASS",
+      "scenario": {
+        "start_station_m": 12.0,
+        "length_m": 0.8,
+        "width_m": 0.9,
+        "depth_m": 0.2,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 12.0,
+        "side": "left",
+        "center_y_m": 0.63,
+        "wheel_sequence": [
+          "FL",
+          "RL"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 10.78
+      },
+      "failed_full_criteria": [],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_002_right_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.029822322999999984,
+      "rear_clearance_m": 0.046311623999999996,
+      "legacy_task_status": "PASS",
+      "scenario": {
+        "start_station_m": 10.0,
+        "length_m": 0.5,
+        "width_m": 0.5,
+        "depth_m": 0.1,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 10.0,
+        "side": "right",
+        "center_y_m": -0.68,
+        "wheel_sequence": [
+          "FR",
+          "RR"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 8.78
+      },
+      "failed_full_criteria": [],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_002_left_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.02501280699999997,
+      "rear_clearance_m": 0.05525769399999997,
+      "legacy_task_status": "FAIL",
+      "scenario": {
+        "start_station_m": 10.0,
+        "length_m": 0.5,
+        "width_m": 0.5,
+        "depth_m": 0.1,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 10.0,
+        "side": "left",
+        "center_y_m": 0.68,
+        "wheel_sequence": [
+          "FL",
+          "RL"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 8.78
+      },
+      "failed_full_criteria": [
+        "rr_straight",
+        "rr_recovery_straight"
+      ],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_003_right_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.029048735999999964,
+      "rear_clearance_m": 0.04516961399999997,
+      "legacy_task_status": "PASS",
+      "scenario": {
+        "start_station_m": 15.0,
+        "length_m": 0.5,
+        "width_m": 0.5,
+        "depth_m": 0.4,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 15.0,
+        "side": "right",
+        "center_y_m": -0.58,
+        "wheel_sequence": [
+          "FR",
+          "RR"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 13.78
+      },
+      "failed_full_criteria": [],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_003_left_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.025206086999999988,
+      "rear_clearance_m": 0.05381964499999997,
+      "legacy_task_status": "PASS",
+      "scenario": {
+        "start_station_m": 15.0,
+        "length_m": 0.5,
+        "width_m": 0.5,
+        "depth_m": 0.4,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 15.0,
+        "side": "left",
+        "center_y_m": 0.58,
+        "wheel_sequence": [
+          "FL",
+          "RL"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 13.78
+      },
+      "failed_full_criteria": [],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_004_right_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.029597869,
+      "rear_clearance_m": 0.037871922999999974,
+      "legacy_task_status": "FAIL",
+      "scenario": {
+        "start_station_m": 10.0,
+        "length_m": 1.0,
+        "width_m": 1.0,
+        "depth_m": 0.1,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 10.0,
+        "side": "right",
+        "center_y_m": -0.43,
+        "wheel_sequence": [
+          "FR",
+          "RR"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 8.78
+      },
+      "failed_full_criteria": [
+        "rr_pit_speed"
+      ],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_004_left_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.024874233999999995,
+      "rear_clearance_m": 0.051561723000000004,
+      "legacy_task_status": "FAIL",
+      "scenario": {
+        "start_station_m": 10.0,
+        "length_m": 1.0,
+        "width_m": 1.0,
+        "depth_m": 0.1,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 10.0,
+        "side": "left",
+        "center_y_m": 0.43,
+        "wheel_sequence": [
+          "FL",
+          "RL"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 8.78
+      },
+      "failed_full_criteria": [
+        "rr_pit_speed",
+        "rr_straight"
+      ],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_005_right_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.029048158999999962,
+      "rear_clearance_m": 0.035180937999999995,
+      "legacy_task_status": "FAIL",
+      "scenario": {
+        "start_station_m": 15.0,
+        "length_m": 1.0,
+        "width_m": 1.0,
+        "depth_m": 0.4,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 15.0,
+        "side": "right",
+        "center_y_m": -0.8300000000000001,
+        "wheel_sequence": [
+          "FR",
+          "RR"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 13.78
+      },
+      "failed_full_criteria": [
+        "rr_pit_speed",
+        "rr_straight",
+        "rr_recovery_straight"
+      ],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_005_left_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.024795966000000003,
+      "rear_clearance_m": 0.05092967399999998,
+      "legacy_task_status": "FAIL",
+      "scenario": {
+        "start_station_m": 15.0,
+        "length_m": 1.0,
+        "width_m": 1.0,
+        "depth_m": 0.4,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 15.0,
+        "side": "left",
+        "center_y_m": 0.8300000000000001,
+        "wheel_sequence": [
+          "FL",
+          "RL"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 13.78
+      },
+      "failed_full_criteria": [
+        "rr_pit_speed"
+      ],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_006_right_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.029229086999999987,
+      "rear_clearance_m": 0.044474208000000015,
+      "legacy_task_status": "PASS",
+      "scenario": {
+        "start_station_m": 12.0,
+        "length_m": 0.8,
+        "width_m": 0.9,
+        "depth_m": 0.4,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 12.0,
+        "side": "right",
+        "center_y_m": -0.63,
+        "wheel_sequence": [
+          "FR",
+          "RR"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 10.78
+      },
+      "failed_full_criteria": [],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_006_left_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.024912877,
+      "rear_clearance_m": 0.05412039699999999,
+      "legacy_task_status": "PASS",
+      "scenario": {
+        "start_station_m": 12.0,
+        "length_m": 0.8,
+        "width_m": 0.9,
+        "depth_m": 0.4,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 12.0,
+        "side": "left",
+        "center_y_m": 0.63,
+        "wheel_sequence": [
+          "FL",
+          "RL"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 10.78
+      },
+      "failed_full_criteria": [],
+      "noise_seed": 20261012
+    },
+    {
+      "run": "rel7_seed17_002_right_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.031754475000000004,
+      "rear_clearance_m": 0.04545532899999999,
+      "legacy_task_status": "PASS",
+      "scenario": {
+        "start_station_m": 10.0,
+        "length_m": 0.5,
+        "width_m": 0.5,
+        "depth_m": 0.1,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 10.0,
+        "side": "right",
+        "center_y_m": -0.68,
+        "wheel_sequence": [
+          "FR",
+          "RR"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 8.78
+      },
+      "failed_full_criteria": [],
+      "noise_seed": 20261017
+    },
+    {
+      "run": "rel7_seed17_002_left_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.02525347699999997,
+      "rear_clearance_m": 0.05359462399999998,
+      "legacy_task_status": "PASS",
+      "scenario": {
+        "start_station_m": 10.0,
+        "length_m": 0.5,
+        "width_m": 0.5,
+        "depth_m": 0.1,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 10.0,
+        "side": "left",
+        "center_y_m": 0.68,
+        "wheel_sequence": [
+          "FL",
+          "RL"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 8.78
+      },
+      "failed_full_criteria": [],
+      "noise_seed": 20261017
+    },
+    {
+      "run": "rel7_seed17_004_right_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.033032245000000016,
+      "rear_clearance_m": 0.03627224499999998,
+      "legacy_task_status": "FAIL",
+      "scenario": {
+        "start_station_m": 10.0,
+        "length_m": 1.0,
+        "width_m": 1.0,
+        "depth_m": 0.1,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 10.0,
+        "side": "right",
+        "center_y_m": -0.43,
+        "wheel_sequence": [
+          "FR",
+          "RR"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 8.78
+      },
+      "failed_full_criteria": [
+        "rr_zmp_safe",
+        "rr_pit_speed"
+      ],
+      "noise_seed": 20261017
+    },
+    {
+      "run": "rel7_seed17_004_left_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.02500692900000001,
+      "rear_clearance_m": 0.05145269999999996,
+      "legacy_task_status": "FAIL",
+      "scenario": {
+        "start_station_m": 10.0,
+        "length_m": 1.0,
+        "width_m": 1.0,
+        "depth_m": 0.1,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 10.0,
+        "side": "left",
+        "center_y_m": 0.43,
+        "wheel_sequence": [
+          "FL",
+          "RL"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 8.78
+      },
+      "failed_full_criteria": [
+        "rr_pit_speed"
+      ],
+      "noise_seed": 20261017
+    },
+    {
+      "run": "rel7_seed17_005_right_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.028789100000000012,
+      "rear_clearance_m": 0.036173732000000014,
+      "legacy_task_status": "FAIL",
+      "scenario": {
+        "start_station_m": 15.0,
+        "length_m": 1.0,
+        "width_m": 1.0,
+        "depth_m": 0.4,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 15.0,
+        "side": "right",
+        "center_y_m": -0.8300000000000001,
+        "wheel_sequence": [
+          "FR",
+          "RR"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 13.78
+      },
+      "failed_full_criteria": [
+        "rr_zmp_safe",
+        "rr_pit_speed"
+      ],
+      "noise_seed": 20261017
+    },
+    {
+      "run": "rel7_seed17_005_left_20261113",
+      "mission_pass": true,
+      "no_wheel_entered_pit": true,
+      "front_clearance_m": 0.025075108000000013,
+      "rear_clearance_m": 0.05200555299999998,
+      "legacy_task_status": "FAIL",
+      "scenario": {
+        "start_station_m": 15.0,
+        "length_m": 1.0,
+        "width_m": 1.0,
+        "depth_m": 0.4,
+        "friction": 0.7,
+        "vehicle_start_offset_m": 0.3,
+        "approach_distance_m": 15.0,
+        "side": "left",
+        "center_y_m": 0.8300000000000001,
+        "wheel_sequence": [
+          "FL",
+          "RL"
+        ],
+        "vehicle_start_station_m": 0.0,
+        "pre_lift_stop_station_m": 13.78
+      },
+      "failed_full_criteria": [
+        "rr_pit_speed"
+      ],
+      "noise_seed": 20261017
+    }
+  ],
+  "mission_pass_count": 18,
+  "run_count": 18
+}

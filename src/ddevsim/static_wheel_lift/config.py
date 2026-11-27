@@ -218,11 +218,18 @@ class ClosedLoopRunConfig:
     crawl_max_lateral_error_m: float = 0.05
     crawl_max_yaw_error_deg: float = 2.0
     crossing_clearance_m: float = 0.30
+    # Control-only attitude guard for the lifted three-wheel phases. Zero keeps
+    # the historical attitude_limit_deg; the recovery acceptance keeps its own
+    # threshold and is never changed by this field.
+    hold_attitude_abort_deg: float = 0.
     brake_start_before_far_edge_m: float = 0.15
     rear_stop_clearance_m: float = 0.05
     stop_speed_kph: float = 0.1
     stop_dwell_s: float = 1.0
     stop_ramp_s: float = 2.2
+    # Optional second braking stage that starts once FR clears the far edge, so
+    # the stop can land near the required clearance without slowing the crossing.
+    stop_hard_ramp_s: float = 0.
     max_stop_trial_ramp_s: float = 4.0
     stop_support_slew_n_s: float = 400.0
     max_stop_support_trial_slew_n_s: float = 1200.0
@@ -374,6 +381,8 @@ class RearCycleConfig:
     post_complete_observe_s: float = 2.0
     settle_dwell_s: float = 1.0
     preload_ramp_s: float = 8.0
+    # Optional mid-ramp recovery hold: the preload pauses at half travel so the
+    # body and suspension can settle before the swing-corner unload continues.
     preload_ready_timeout_s: float = 12.0
     adaptive_preload: bool = False
     sequential_preload: bool = False
@@ -382,6 +391,21 @@ class RearCycleConfig:
     adaptive_preload_timeout_s: float = 20.0
     preload_yaw_slow_deg_s: float = 0.6
     preload_yaw_pause_deg_s: float = 2.0
+    # Optional pose-hold guard for the stationary preload. While the measured
+    # body offset or heading leaves the allowed window the preload reference
+    # stops advancing, so a marginal grip case cannot accumulate drift.
+    preload_pose_gate: bool = False
+    preload_pose_limit_m: float = .02
+    preload_pose_limit_deg: float = .8
+    preload_pose_resume_m: float = .01
+    preload_pose_resume_deg: float = .4
+    preload_pose_max_pause_s: float = 30.
+    preload_pose_resume_dwell_s: float = .5
+    preload_pose_abort_m: float = .03
+    preload_pose_abort_deg: float = 1.5
+    # While the pose gate is holding, the preload reference is retracted at
+    # this many seconds of ramp per second so a marginal grip recovers.
+    preload_pose_unwind_s_per_s: float = 0.
     preload_fl_force_n: float = -3200.0
     preload_fr_force_n: float = 6400.0
     preload_rl_force_n: float = 0.0

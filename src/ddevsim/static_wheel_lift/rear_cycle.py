@@ -87,6 +87,14 @@ class RearCycleController:
         self.preload_reference_s = 0.0
         self.preload_clock_update_s: float | None = None
         self.preload_reference_rate = 1.0
+        self.preload_pause_s = 0.0
+        self.preload_pose_hold_s = 0.0
+        self.preload_pose_still_s = 0.0
+        self.preload_pose_best_m = 0.0
+        self.preload_pose_best_deg = 0.0
+        self.preload_pose_abort = False
+        self.preload_pose_paused = False
+        self.preload_pose_tick_s: float | None = None
         self.start_rr_load_n: float | None = None
         self.abort_reason: str | None = None
         self.abort_exit_since_s = None
@@ -157,14 +165,51 @@ class RearCycleController:
 
     def _preload_fractions(self, now_s: float) -> tuple[float, float]:
         cfg = self.config
-        elapsed = (self.preload_reference_s if cfg.adaptive_preload else
-                   now_s - self.preload_start_s)
+        if cfg.adaptive_preload:
+            elapsed = self.preload_reference_s
+        else:
+            elapsed = now_s - self.preload_start_s
+            if cfg.preload_pose_gate:
+                elapsed = max(0., elapsed - self.preload_pause_s)
         if cfg.sequential_preload:
             split = cfg.preload_ramp_s * cfg.preload_diagonal_fraction
             return (quintic_step(elapsed, 0., split)[0],
                     quintic_step(elapsed, split, cfg.preload_ramp_s - split)[0])
         fraction = quintic_step(elapsed, 0., cfg.preload_ramp_s)[0]
         return fraction, fraction
+
+    def _update_preload_pose_gate(self, now_s: float, x: dict[str, float]) -> None:
+        """Freeze the preload reference while the stationary pose is drifting."""
+        cfg = self.config
+        dt = 0. if self.preload_pose_tick_s is None else now_s - self.preload_pose_tick_s
+        self.preload_pose_tick_s = now_s
+        offset_m = abs(x["Yo"] - (self.initial_yo_m or 0.))
+        yaw_deg = abs(x["Yaw"] - (self.initial_yaw_deg or 0.))
+        if self.preload_pose_paused:
+            self.preload_pose_hold_s += dt
+            self.preload_pause_s += dt * (1. + cfg.preload_pose_unwind_s_per_s)
+            if (offset_m <= self.preload_pose_best_m + .0015 and
+                    yaw_deg <= self.preload_pose_best_deg + .1):
+                self.preload_pose_still_s += dt
+            else:
+                self.preload_pose_still_s = 0.
+            self.preload_pose_best_m = min(self.preload_pose_best_m, offset_m)
+            self.preload_pose_best_deg = min(self.preload_pose_best_deg, yaw_deg)
+            recovered = (offset_m <= cfg.preload_pose_resume_m and
+                         yaw_deg <= cfg.preload_pose_resume_deg)
+            if recovered or self.preload_pose_still_s >= cfg.preload_pose_resume_dwell_s:
+                self.preload_pose_paused = False
+                self.preload_pose_hold_s = 0.
+            if (offset_m > cfg.preload_pose_abort_m or
+                    yaw_deg > cfg.preload_pose_abort_deg):
+                self.preload_pose_abort = True
+        elif (offset_m > cfg.preload_pose_limit_m or
+              yaw_deg > cfg.preload_pose_limit_deg):
+            self.preload_pose_paused = True
+            self.preload_pose_hold_s = 0.
+            self.preload_pose_still_s = 0.
+            self.preload_pose_best_m = offset_m
+            self.preload_pose_best_deg = yaw_deg
 
     def __call__(self, now_s: float, exports: dict[str, float]) -> tuple[float, ...]:
         x = exports
@@ -317,7 +362,11 @@ class RearCycleController:
                 cfg.preload_ramp_s,
                 self.preload_reference_s + dt * self.preload_reference_rate)
         if self.mode == "RR_PRELOAD":
+            if cfg.preload_pose_gate:
+                self._update_preload_pose_gate(now_s, x)
             elapsed = now_s - self.preload_start_s
+            if cfg.preload_pose_gate:
+                elapsed = max(0., elapsed - self.preload_pause_s)
             diagonal, other = self._preload_fractions(now_s)
             ref = (self.start_rr_load_n or 0.) * (
                 1. - cfg.preload_fl_unload_share * diagonal -
@@ -336,6 +385,13 @@ class RearCycleController:
             if (self.mode == "RR_PRELOAD" and
                     elapsed >= cfg.preload_ready_timeout_s):
                 self.abort_reason = "RR unload or support gate not reached"
+                self.lower_start_s = now_s
+                self.lift_start_s = now_s
+                self._enter("RR_LOWERING", now_s)
+            elif (self.mode == "RR_PRELOAD" and cfg.preload_pose_gate and
+                  (self.preload_pose_abort or
+                   self.preload_pose_hold_s > cfg.preload_pose_max_pause_s)):
+                self.abort_reason = "RR preload pose gate did not recover"
                 self.lower_start_s = now_s
                 self.lift_start_s = now_s
                 self._enter("RR_LOWERING", now_s)

@@ -83,3 +83,14 @@ $env:PYTHONPATH = 'src'
 python -m pytest -q
 git diff --check
 ~~~
+
+## 抬轮控制与采集备份
+
+居中配载发布配置位于 `configs/wheel_lift/centered_payload_release.json`。左右轮迹通过输入输出镜像共用控制流程。实际任务与质量验收见 [抬轮任务说明](docs/WHEEL_LIFT_MISSION.md)，50 Hz 字段、拉丁超立方采样及服务器上传见 [采集说明](docs/WHEEL_LIFT_DATA_COLLECTION.md)。
+
+```powershell
+python scripts/plan_wheel_lift_batch.py --plan-id lift_batch --pairs 128
+python -u scripts/collect_wheel_lift_batch.py --plan runs/_plans/lift_batch/plan.json --batch-id lift_backup_run
+```
+
+单轮运行需要指定 `--lift-scene` 和该发布配置。`runs/` 中的批量原始数据与回放在本机和采集服务器保存。

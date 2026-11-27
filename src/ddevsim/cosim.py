@@ -3,6 +3,7 @@ from __future__ import annotations
 import csv
 import ctypes
 import os
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Any, Callable, Dict, Sequence, Tuple
 
@@ -30,13 +31,16 @@ def signed_pulse(
 def run_stepwise(
     simfile: Path,
     command: Callable[[float, Sequence[float]], Sequence[float]],
-    csv_path: Path,
+    csv_path: Path | None,
     import_names: Sequence[str],
     export_names: Sequence[str],
     log_decimation: int = 20,
     stop_at_s: float | None = None,
     stop_when: Callable[[float], bool] | None = None,
     demonstration_dir: Path | None = None,
+    transition_sink: Callable[[float, float, Sequence[float], Sequence[float], Sequence[float]], None] | None = None,
+    log_sink: Callable[[float, Sequence[float], Sequence[float]], None] | None = None,
+    transition_every_step: bool = False,
 ) -> Dict[str, Any]:
     """Integrate a TruckSim case step by step with an external controller.
 
@@ -53,8 +57,9 @@ def run_stepwise(
         raise ValueError("import_names length does not match PORTS_IMP")
     if len(export_names) != int(parsed.get("PORTS_EXP", len(export_names))):
         raise ValueError("export_names length does not match PORTS_EXP")
-    csv_path = Path(csv_path)
-    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    if csv_path is not None:
+        csv_path = Path(csv_path)
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
 
     previous_directory = Path.cwd()
     t_current = 0.0
@@ -122,9 +127,10 @@ def run_stepwise(
         if limit_s <= t_start.value:
             raise ValueError("stop_at_s must be greater than the configured TSTART")
         fieldnames = ["time_s"] + ["imp_" + name for name in import_names] + ["exp_" + name for name in export_names]
-        with csv_path.open("w", encoding="utf-8", newline="") as stream:
-            writer = csv.DictWriter(stream, fieldnames=fieldnames)
-            writer.writeheader()
+        with (csv_path.open("w", encoding="utf-8", newline="") if csv_path is not None else nullcontext()) as stream:
+            writer = csv.DictWriter(stream, fieldnames=fieldnames) if stream is not None else None
+            if writer is not None:
+                writer.writeheader()
             step_index = 0
             status = 0
             while status == 0 and t_current < limit_s:
@@ -140,8 +146,14 @@ def run_stepwise(
                         recorder.append(t_before, t_current, tuple(exports), values)
                     except Exception as exc:
                         disable_recorder(exc)
+                before = tuple(exports) if transition_sink is not None else ()
                 status = int(dll.vs_integrate_io(ctypes.c_double(t_current), imports, exports))
-                if step_index % max(1, log_decimation) == 0 or status != 0:
+                if transition_sink is not None and (transition_every_step or
+                        step_index % max(1, log_decimation) == 0 or status != 0):
+                    transition_sink(t_before, t_current, before, values, tuple(exports))
+                if log_sink is not None and (step_index % max(1, log_decimation) == 0 or status != 0):
+                    log_sink(t_current, values, tuple(exports))
+                if writer is not None and (step_index % max(1, log_decimation) == 0 or status != 0):
                     row = {"time_s": "%.9g" % t_current}
                     row.update({"imp_" + name: "%.9g" % imports[i] for i, name in enumerate(import_names)})
                     row.update({"exp_" + name: "%.9g" % exports[i] for i, name in enumerate(export_names)})

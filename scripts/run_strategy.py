@@ -31,7 +31,13 @@ def main(argv=None):
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--demonstration-config', type=Path,
                         help='optional five-camera demonstration configuration')
+    parser.add_argument('--dynamics-episode-id', type=str,
+                        help='optional RAM-only dynamics upload from the selected expert worker')
+    parser.add_argument('--lift-training-capture', action='store_true')
     args,extra = parser.parse_known_args(argv)
+    if args.lift_training_capture and (args.strategy != 'wheel_lift' or args.lift_scene is None or
+                                       args.dynamics_episode_id or args.demonstration_config):
+        parser.error('--lift-training-capture needs wheel_lift and --lift-scene, without legacy recorders')
     try:
         distance_m = approach_distance(args.approach_distance_m)
     except ValueError as exc:
@@ -123,10 +129,14 @@ def main(argv=None):
         except (OSError, TypeError, ValueError) as exc:
             parser.error(str(exc))
         command.extend(('--lift-scene', str(args.lift_scene.resolve())))
+    if args.dynamics_episode_id:
+        command += ['--dynamics-episode-id', args.dynamics_episode_id]
     if args.demonstration_config:
         from ddevsim.demonstration.cameras import load_config
         capture_config = load_config(args.demonstration_config)
         command += ['--demonstration-config', str(args.demonstration_config.resolve())]
+    if args.lift_training_capture:
+        command.append('--lift-training-capture')
     record = {'strategy_id': args.strategy, 'case_id': args.case, 'run_id': run_id,
               'output': str(proposed), 'argv': command, 'manifest_sha256': sha256_file(path),
               'effective_options': {**manifest['common'], **manifest['cases'][args.case]['options']},
@@ -136,7 +146,7 @@ def main(argv=None):
               'source_assets': {}, 'scope': manifest['scope']}
     options = record['effective_options']
     if options.get('centered-payload-trial'):
-        if args.lift_scene is None or args.demonstration_config:
+        if args.lift_scene is None or args.demonstration_config or args.dynamics_episode_id:
             parser.error('centered payload trial requires --lift-scene and is not released for collection')
         record['vehicle_profile_id'] = CENTERED_PAYLOAD_PROFILE_ID
     if args.lift_scene is not None:

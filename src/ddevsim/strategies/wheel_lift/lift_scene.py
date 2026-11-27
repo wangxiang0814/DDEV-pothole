@@ -14,6 +14,10 @@ _REAR_ACCEL_RAMP_S = (2.50, 2.10)
 _FRONT_SUPPORT_FEEDBACK_N = (500., 550.)
 
 
+def max_offset_cm(width_cm: int) -> int:
+    return min(20, width_cm // 2 - 20)
+
+
 def length_adjusted_crawl_timing(scene, front_brake_lead_m, rear_accel_ramp_s,
                                 front_support_feedback_n):
     """Adjust nominal responsive timing for the actual pit length on either side."""
@@ -44,7 +48,7 @@ class LiftScene:
         if not (50 <= self.length_cm <= 100 and 50 <= self.width_cm <= 100 and 10 <= self.depth_cm <= 40):
             raise ValueError('outside the single-track geometry study bounds')
         # 5 cm lip, 10 cm tyre half-width, 5 cm lateral allowance.
-        if abs(self.offset_cm) > min(20, self.width_cm // 2 - 20):
+        if abs(self.offset_cm) > max_offset_cm(self.width_cm):
             raise ValueError('offset leaves insufficient target-track coverage')
 
     @classmethod

@@ -28,8 +28,14 @@ def build_command(manifest,case,output,reference_model=None):
     command=[sys.executable,str(ROOT/'scripts/run_right_side_full_cycle.py'),'--output',str(output.resolve())]
     for key,value in options.items():
         if value is None or value is False: continue
+        text = str(value)
+        if value is not True and text.startswith('-'):
+            # Negative values (including comma-separated force patterns) must
+            # use the inline form or argparse reads them as option flags.
+            command.append(f'--{key}={text}')
+            continue
         command.append('--'+key)
-        if value is not True: command.append(str(value))
+        if value is not True: command.append(text)
     return command
 
 

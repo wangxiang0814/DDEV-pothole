@@ -128,6 +128,8 @@ class LiftCrawlController:
         self.preload_end_since_s: float | None = None
         self.stop_since_s: float | None = None
         self.stop_enter_speed_kph = 0.
+        self.stop_hard_start_s: float | None = None
+        self.stop_hard_speed_kph = 0.
         self.lift_start_s: float | None = None
         self.lower_start_s: float | None = None
         self.hold_start_s: float | None = None
@@ -305,9 +307,13 @@ class LiftCrawlController:
                 self.abort_reason = "crawl did not cross before timeout"
                 self._enter("ABORT_STOP", now_s)
         if self.mode == "STOP":
-            fr_clear = x["X_R1"] >= (float(self.scenario["start_station_m"]) +
-                                      float(self.scenario["length_m"]) +
-                                      self.config.crossing_clearance_m)
+            far_edge = (float(self.scenario["start_station_m"]) +
+                        float(self.scenario["length_m"]))
+            if (self.config.stop_hard_ramp_s > 0. and
+                    self.stop_hard_start_s is None and x["X_R1"] >= far_edge):
+                self.stop_hard_start_s = now_s
+                self.stop_hard_speed_kph = max(0., x["Vx"])
+            fr_clear = x["X_R1"] >= (far_edge + self.config.crossing_clearance_m)
             rear_clear = x["X_R2"] <= (float(self.scenario["start_station_m"]) -
                                        self.config.rear_stop_clearance_m)
             if fr_clear and rear_clear and abs(x["Vx"]) <= self.config.stop_speed_kph:
@@ -337,8 +343,10 @@ class LiftCrawlController:
                 self.config.return_ramp_s and np.min(fz) > self.config.support_floor_n):
             self._enter("COMPLETE", now_s)
         if self.mode in ("LIFTING", "THREE_WHEEL_HOLD", "CRAWL", "STOP"):
+            attitude_abort_deg = (self.config.hold_attitude_abort_deg or
+                                  self.config.attitude_limit_deg)
             if (support_load < self.config.support_floor_n or margin < self.config.lambda_abort or
-                    attitude > self.config.attitude_limit_deg or
+                    attitude > attitude_abort_deg or
                     min(travel) < (self.config.moving_rebound_abort_mm if self.crawl
                                    else self.config.rebound_abort_mm) or
                     max(travel) > self.config.jounce_abort_mm or
@@ -380,9 +388,15 @@ class LiftCrawlController:
                                 if self.config.crawl_accel_ramp_s > 0.
                                 else self.config.crawl_speed_kph)
             elif self.mode == "STOP":
-                target_speed = self.stop_enter_speed_kph * (
-                    1. - quintic_step(now_s, self.mode_start_s,
-                                       self.config.stop_ramp_s)[0])
+                if (self.config.stop_hard_ramp_s > 0. and
+                        self.stop_hard_start_s is not None):
+                    target_speed = self.stop_hard_speed_kph * (
+                        1. - quintic_step(now_s, self.stop_hard_start_s,
+                                          self.config.stop_hard_ramp_s)[0])
+                else:
+                    target_speed = self.stop_enter_speed_kph * (
+                        1. - quintic_step(now_s, self.mode_start_s,
+                                          self.config.stop_ramp_s)[0])
             else:
                 target_speed = 0.
             self.torques_nm = self.drive.update(

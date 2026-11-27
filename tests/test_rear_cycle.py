@@ -67,6 +67,61 @@ def test_pre_lift_abort_freezes_force_then_recovers_without_lift_timestamp():
     np.testing.assert_allclose(commands[4:], 0.)
 
 
+def test_preload_pose_gate_holds_then_resumes_when_the_pose_stops_growing():
+    from dataclasses import replace
+
+    from ddevsim.static_wheel_lift.config import REAR_CYCLE_RUN
+
+    config = replace(REAR_CYCLE_RUN, preload_pose_gate=True, preload_ramp_s=6.,
+                     preload_ready_timeout_s=60.)
+    controller = RearCycleController(
+        scenario={"friction": .7, "start_station_m": 101.1, "length_m": .8},
+        rr_gain_per_coupled_force=-.4, config=config)
+    controller.mode = "RR_PRELOAD"
+    controller.mode_start_s = controller.preload_start_s = 0.
+    controller.initial_yo_m, controller.initial_yaw_deg = 0., 0.
+    x = _rear_observation()
+    x["Vx"], x["Fz_R2"], x["Yo"], x["Yaw"] = 0., 3000., 0., 0.
+    controller(1.0, x)
+    before = controller._preload_fractions(1.0)[0]
+    assert 0. < before < 1.
+    x["Yo"] = .025
+    controller(1.1, x)
+    assert controller.preload_pose_paused
+    frozen = controller._preload_fractions(1.1)[0]
+    controller(1.3, x)
+    assert controller._preload_fractions(1.3)[0] == frozen
+    assert controller.mode == "RR_PRELOAD"
+    x["Yo"] = .005
+    controller(1.5, x)                       # pose back inside the resume window
+    assert not controller.preload_pose_paused
+    assert abs(controller._preload_fractions(1.5)[0] - frozen) < 1e-12
+    controller(1.7, x)
+    assert controller._preload_fractions(1.7)[0] > frozen
+    assert controller.abort_reason is None
+
+
+def test_preload_pose_gate_aborts_when_the_pose_keeps_growing():
+    from dataclasses import replace
+
+    from ddevsim.static_wheel_lift.config import REAR_CYCLE_RUN
+
+    config = replace(REAR_CYCLE_RUN, preload_pose_gate=True, preload_ramp_s=6.,
+                     preload_pose_max_pause_s=.5, preload_ready_timeout_s=60.)
+    controller = RearCycleController(
+        scenario={"friction": .7, "start_station_m": 101.1, "length_m": .8},
+        rr_gain_per_coupled_force=-.4, config=config)
+    controller.mode = "RR_PRELOAD"
+    controller.mode_start_s = controller.preload_start_s = 0.
+    controller.initial_yo_m, controller.initial_yaw_deg = 0., 0.
+    x = _rear_observation()
+    x["Vx"], x["Fz_R2"], x["Yo"], x["Yaw"] = 0., 3000., .05, 0.
+    for t in np.arange(.02, 1.4, .02):
+        controller(float(t), x)
+    assert controller.abort_reason == "RR preload pose gate did not recover"
+    assert controller.mode in ("RR_LOWERING", "RR_RETURN", "RR_COMPLETE")
+
+
 def test_rear_stop_travel_relief_is_feedback_driven_and_rate_limited():
     controller = RearCycleController(
         scenario={"friction": .7, "start_station_m": 101.1, "length_m": .8},

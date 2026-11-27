@@ -6,6 +6,7 @@ import argparse
 import csv
 import hashlib
 import json
+import math
 import re
 from dataclasses import asdict, replace
 from pathlib import Path
@@ -66,6 +67,8 @@ def _write_rows(path: Path, rows: list[dict]) -> None:
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--demonstration-config', type=Path)
+    parser.add_argument('--dynamics-episode-id', type=str,
+                        help='optional RAM-only dynamics upload through configured SSH')
     parser.add_argument('--claimed-output', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--efficiency-profile", choices=("baseline", "balanced", "fast", "compact", "efficient", "responsive"),
@@ -98,6 +101,29 @@ def main(argv=None) -> None:
     parser.add_argument("--rear-preload-rl-force-n", type=float)
     parser.add_argument("--rear-adaptive-preload", action="store_true")
     parser.add_argument("--rear-sequential-preload", action="store_true")
+    parser.add_argument("--rear-preload-ramp-s", type=float,
+                        help="explicit stationary preload ramp duration trial")
+    parser.add_argument("--rear-preload-fl-unload-n", type=float,
+                        help="centered-posture trial: override the FL preload unload force")
+    parser.add_argument("--rear-preload-rr-n", type=float,
+                        help="centered-posture trial: override the RR preload force")
+    parser.add_argument("--rear-crawl-accel-ramp-s", type=float,
+                        help="centered-posture trial: override the rear crawl acceleration ramp")
+    parser.add_argument("--rear-launch-fl-trim-n", type=float,
+                        help="centered-posture trial: override the temporary launch FL support trim")
+    parser.add_argument("--rear-crawl-fl-delta-n", type=float,
+                        help="centered-posture trial: override the FL crawl support increment")
+    parser.add_argument("--rear-preload-n", type=str,
+                        help="centered-posture trial: explicit 'FL,FR,RL,RR' preload forces in N")
+    parser.add_argument("--rear-crawl-delta-n", type=str,
+                        help="centered-posture trial: explicit 'FL,FR,RL,RR' crawl support increments in N")
+    parser.add_argument("--rear-preload-pose-gate", action="store_true",
+                        help="freeze the stationary preload reference while the body pose drifts")
+    parser.add_argument("--rear-preload-pose-limit-m", type=float)
+    parser.add_argument("--rear-preload-pose-limit-deg", type=float)
+    parser.add_argument("--rear-preload-pose-unwind-s-per-s", type=float)
+    parser.add_argument("--rear-preload-pose-abort-m", type=float)
+    parser.add_argument("--rear-preload-pose-abort-deg", type=float)
     parser.add_argument("--rear-static-steering", action="store_true")
     parser.add_argument("--front-steering-feedback", action="store_true")
     parser.add_argument("--measurement-noise", action="store_true",
@@ -124,6 +150,16 @@ def main(argv=None) -> None:
     parser.add_argument("--front-brake-lead-m", type=float)
     parser.add_argument("--front-stop-ramp-s", type=float,
                         help="explicit bounded FR stopping-reference trial; acceptance unchanged")
+    parser.add_argument("--front-stop-hard-ramp-s", type=float,
+                        help="optional second FR braking stage starting after the far edge")
+    parser.add_argument("--centered-front-brake-lead-m", type=float,
+                        help="centered-posture trial: override the calibrated front braking lead")
+    parser.add_argument("--front-braking-support-n", type=float,
+                        help="centered-posture trial: override the RL support reference added while braking")
+    parser.add_argument("--front-rl-support-ref-n", type=float,
+                        help="centered-posture trial: override the RL support feedback reference")
+    parser.add_argument("--front-hold-attitude-abort-deg", type=float,
+                        help="control-only attitude guard for the lifted three-wheel phases")
     parser.add_argument("--front-stop-support-slew-n-s", type=float)
     parser.add_argument("--pit-width-m", type=float)
     parser.add_argument("--pit-depth-m", type=float)
@@ -134,7 +170,12 @@ def main(argv=None) -> None:
     parser.add_argument('--lift-scene', type=Path, help='single-track scene JSON in integer centimetres')
     parser.add_argument('--centered-payload-trial', action='store_true',
                         help='run a centered I_I development trial without legacy support QP gains')
+    parser.add_argument('--lift-training-capture', action='store_true',
+                        help='record physical, solver-aligned 50 Hz training data locally')
     args = parser.parse_args(argv)
+    if args.lift_training_capture and (args.lift_scene is None or args.dynamics_episode_id or
+                                       args.demonstration_config):
+        parser.error('50 Hz capture requires --lift-scene and its own recording mode')
     lift_scene = None
     if args.lift_scene is not None:
         if args.approach_distance_m is None or args.pit_width_m is not None or args.pit_depth_m is not None:
@@ -143,7 +184,7 @@ def main(argv=None) -> None:
             lift_scene = LiftScene.read(args.lift_scene)
         except (OSError, TypeError, ValueError) as exc:
             parser.error(str(exc))
-        if lift_scene.side == 'left' and args.demonstration_config:
+        if lift_scene.side == 'left' and (args.demonstration_config or args.dynamics_episode_id):
             parser.error('left-side native logs are supported; legacy capture requires phase-label migration')
     responsive = args.efficiency_profile == 'responsive'
     if responsive and args.approach_distance_m is None:
@@ -237,6 +278,11 @@ def main(argv=None) -> None:
                 not 0.0 < args.front_stop_ramp_s <= front_config.max_stop_trial_ramp_s):
             parser.error("front stop ramp must be positive, finite and within configured trial range")
         front_config = replace(front_config, stop_ramp_s=args.front_stop_ramp_s)
+    if args.front_stop_hard_ramp_s is not None:
+        if (not np.isfinite(args.front_stop_hard_ramp_s) or
+                not 0.0 <= args.front_stop_hard_ramp_s <= front_config.max_stop_trial_ramp_s):
+            parser.error("front stop hard ramp must be within the configured trial range")
+        front_config = replace(front_config, stop_hard_ramp_s=args.front_stop_hard_ramp_s)
     if args.front_brake_lead_m is not None:
         if not np.isfinite(args.front_brake_lead_m) or args.front_brake_lead_m < 0.0:
             parser.error("front brake lead must be nonnegative and finite")
@@ -299,6 +345,40 @@ def main(argv=None) -> None:
                               preload_ready_timeout_s=rear_config.adaptive_preload_timeout_s)
     if args.rear_sequential_preload:
         rear_config = replace(rear_config, sequential_preload=True)
+    if args.rear_preload_ramp_s is not None:
+        if (not np.isfinite(args.rear_preload_ramp_s) or
+                not 1. <= args.rear_preload_ramp_s <= 30.):
+            parser.error("rear preload ramp must be within [1, 30] s")
+        rear_config = replace(rear_config, preload_ramp_s=args.rear_preload_ramp_s,
+                              preload_ready_timeout_s=max(rear_config.preload_ready_timeout_s,
+                                                          args.rear_preload_ramp_s + 6.))
+    if args.rear_preload_pose_gate:
+        rear_config = replace(rear_config, preload_pose_gate=True)
+    if args.rear_preload_pose_limit_m is not None:
+        if (not np.isfinite(args.rear_preload_pose_limit_m) or
+                not 0. < args.rear_preload_pose_limit_m <= .2):
+            parser.error("rear preload pose limit must be within (0, 0.2] m")
+        rear_config = replace(rear_config, preload_pose_limit_m=args.rear_preload_pose_limit_m)
+    if args.rear_preload_pose_limit_deg is not None:
+        if (not np.isfinite(args.rear_preload_pose_limit_deg) or
+                not 0. < args.rear_preload_pose_limit_deg <= 5.):
+            parser.error("rear preload pose yaw limit must be within (0, 5] deg")
+        rear_config = replace(rear_config, preload_pose_limit_deg=args.rear_preload_pose_limit_deg)
+    if args.rear_preload_pose_unwind_s_per_s is not None:
+        if (not np.isfinite(args.rear_preload_pose_unwind_s_per_s) or
+                not 0. <= args.rear_preload_pose_unwind_s_per_s <= 5.):
+            parser.error("rear preload pose unwind must be within [0, 5] ramp-seconds per second")
+        rear_config = replace(rear_config, preload_pose_unwind_s_per_s=args.rear_preload_pose_unwind_s_per_s)
+    if args.rear_preload_pose_abort_m is not None:
+        if (not np.isfinite(args.rear_preload_pose_abort_m) or
+                not 0. < args.rear_preload_pose_abort_m <= .05):
+            parser.error("rear preload pose abort limit must be within (0, 0.05] m")
+        rear_config = replace(rear_config, preload_pose_abort_m=args.rear_preload_pose_abort_m)
+    if args.rear_preload_pose_abort_deg is not None:
+        if (not np.isfinite(args.rear_preload_pose_abort_deg) or
+                not 0. < args.rear_preload_pose_abort_deg <= 3.):
+            parser.error("rear preload pose abort yaw must be within (0, 3] deg")
+        rear_config = replace(rear_config, preload_pose_abort_deg=args.rear_preload_pose_abort_deg)
     if args.rear_static_steering:
         rear_config = replace(rear_config, static_steering_feedback=True)
     if args.rear_parking_damping_nm_per_rpm is not None:
@@ -405,15 +485,14 @@ def main(argv=None) -> None:
             }
     centered_provenance = None
     if args.centered_payload_trial:
+        length_m = float(scenario['length_m'])
         front_config = replace(
             front_config, calibrated_preload_n=(5230., -1970., -9850., 11300.),
             calibrated_support_ref_n=(6580., 0., 850., 6000.),
             calibrated_braking_support_n=20., preload_max_reference_rate=1.,
             ready_attitude_limit_deg=7.85, rl_support_force_n=0.,
             crawl_accel_ramp_s=1.65, stop_ramp_s=3.9,
-            brake_start_before_far_edge_m=min(
-                .9 * float(scenario['length_m']),
-                .72 * float(scenario['length_m']) / .8),
+            brake_start_before_far_edge_m=min(.72, .9 * length_m),
             support_feedback_limit_n=950., calibrated_support_ridge=.05,
             calibrated_support_leak_s=11.)
         rear_config = replace(
@@ -426,10 +505,10 @@ def main(argv=None) -> None:
             calibrated_roll_relief_deg=8.65,
             calibrated_roll_relief_n_deg=1150., calibrated_roll_swing_ratio=.12,
             calibrated_launch_fl_trim_n=75.,
-            crawl_accel_ramp_s=4.78, stop_ramp_s=3.65,
-            brake_start_before_far_edge_m=min(.45, .56 * float(scenario['length_m'])),
+            crawl_accel_ramp_s=4.78 - 3.5 * max(0., length_m - .8), stop_ramp_s=3.65,
+            brake_start_before_far_edge_m=min(.45, .56 * length_m),
             posture_target_roll_deg=-6.5, posture_target_clearance_m=.015,
-            posture_timeout_s=6.)
+            posture_timeout_s=6., settle_dwell_s=4.)
         original_sha = hashlib.sha256(path.read_bytes()).hexdigest()
         path.write_text(center_rear_payload(path.read_text(encoding='utf-8')), encoding='utf-8')
         centered_provenance = dict(profile_id=CENTERED_PAYLOAD_PROFILE_ID,
@@ -438,6 +517,93 @@ def main(argv=None) -> None:
                                    vehicle_sha256=vehicle_identity(path),
                                    experimental=True,
                                    feedback_seed='centered force calibration; front support feedback seeded from legacy gain')
+        if args.rear_preload_fl_unload_n is not None:
+            if rear_config.calibrated_preload_n is None:
+                parser.error('rear preload FL unload trial needs the calibrated centered posture')
+            if (not np.isfinite(args.rear_preload_fl_unload_n) or
+                    not -8000. <= args.rear_preload_fl_unload_n <= 0.):
+                parser.error('rear preload FL unload must be within [-8000, 0] N')
+            rear_config = replace(
+                rear_config,
+                calibrated_preload_n=(args.rear_preload_fl_unload_n,) +
+                                     tuple(rear_config.calibrated_preload_n[1:]))
+        if args.front_stop_ramp_s is not None:
+            front_config = replace(front_config, stop_ramp_s=args.front_stop_ramp_s)
+        if args.centered_front_brake_lead_m is not None:
+            if (not np.isfinite(args.centered_front_brake_lead_m) or
+                    not 0. < args.centered_front_brake_lead_m < length_m):
+                parser.error("centered front braking lead must be within the pit length")
+            front_config = replace(
+                front_config, brake_start_before_far_edge_m=args.centered_front_brake_lead_m)
+        if args.front_braking_support_n is not None:
+            if (not np.isfinite(args.front_braking_support_n) or
+                    not 0. <= args.front_braking_support_n <= 4000.):
+                parser.error("front braking support must be within [0, 4000] N")
+            front_config = replace(front_config,
+                                   calibrated_braking_support_n=args.front_braking_support_n)
+        if args.front_rl_support_ref_n is not None:
+            if (not np.isfinite(args.front_rl_support_ref_n) or
+                    not 0. <= args.front_rl_support_ref_n <= 6000.):
+                parser.error("front RL support reference must be within [0, 6000] N")
+            reference = front_config.calibrated_support_ref_n
+            if reference is None:
+                parser.error("front RL support reference needs the calibrated centered posture")
+            front_config = replace(
+                front_config,
+                calibrated_support_ref_n=(reference[0], reference[1],
+                                          args.front_rl_support_ref_n, reference[3]))
+        if args.front_hold_attitude_abort_deg is not None:
+            if (not np.isfinite(args.front_hold_attitude_abort_deg) or
+                    not 0. < args.front_hold_attitude_abort_deg <= 15.):
+                parser.error("front hold attitude guard must be within (0, 15] deg")
+            front_config = replace(front_config,
+                                   hold_attitude_abort_deg=args.front_hold_attitude_abort_deg)
+        if args.rear_preload_rr_n is not None:
+            if (not np.isfinite(args.rear_preload_rr_n) or
+                    not -8000. <= args.rear_preload_rr_n <= 8000.):
+                parser.error("rear preload RR force must be within [-8000, 8000] N")
+            if rear_config.calibrated_preload_n is None:
+                parser.error("rear preload RR trial needs the calibrated centered posture")
+            rear_config = replace(
+                rear_config,
+                calibrated_preload_n=tuple(rear_config.calibrated_preload_n[:3]) +
+                                     (args.rear_preload_rr_n,))
+        if args.rear_crawl_accel_ramp_s is not None:
+            if (not np.isfinite(args.rear_crawl_accel_ramp_s) or
+                    not .5 <= args.rear_crawl_accel_ramp_s <= 8.):
+                parser.error("rear crawl acceleration ramp must be within [0.5, 8] s")
+            rear_config = replace(rear_config, crawl_accel_ramp_s=args.rear_crawl_accel_ramp_s)
+        if args.rear_launch_fl_trim_n is not None:
+            if (not np.isfinite(args.rear_launch_fl_trim_n) or
+                    not -2000. <= args.rear_launch_fl_trim_n <= 2000.):
+                parser.error("rear launch FL trim must be within [-2000, 2000] N")
+            rear_config = replace(rear_config, calibrated_launch_fl_trim_n=args.rear_launch_fl_trim_n)
+        if args.rear_preload_n is not None:
+            try:
+                values = tuple(float(part) for part in args.rear_preload_n.split(','))
+            except ValueError:
+                parser.error("rear preload pattern must be four comma-separated forces")
+            if (len(values) != 4 or not all(math.isfinite(v) for v in values) or
+                    any(abs(v) > 18200. for v in values)):
+                parser.error("rear preload pattern must be four finite forces within the simulation limits")
+            rear_config = replace(rear_config, calibrated_preload_n=values)
+        if args.rear_crawl_delta_n is not None:
+            try:
+                values = tuple(float(part) for part in args.rear_crawl_delta_n.split(','))
+            except ValueError:
+                parser.error("rear crawl delta pattern must be four comma-separated forces")
+            if (len(values) != 4 or not all(math.isfinite(v) for v in values) or
+                    any(abs(v) > 6000. for v in values)):
+                parser.error("rear crawl delta pattern must be four finite forces within +/-6000 N")
+            rear_config = replace(rear_config, calibrated_crawl_delta_n=values)
+        if args.rear_crawl_fl_delta_n is not None:
+            if (not np.isfinite(args.rear_crawl_fl_delta_n) or
+                    not -2000. <= args.rear_crawl_fl_delta_n <= 2000.):
+                parser.error("rear crawl FL delta must be within [-2000, 2000] N")
+            rear_config = replace(
+                rear_config,
+                calibrated_crawl_delta_n=(args.rear_crawl_fl_delta_n,) +
+                                         tuple(rear_config.calibrated_crawl_delta_n[1:]))
     controller = FullRightSideController(
         scenario=scenario,
         rr_gain_per_coupled_force=float(
@@ -459,10 +625,45 @@ def main(argv=None) -> None:
     left_side = lift_scene is not None and lift_scene.side == 'left'
     if left_side:
         command = SideMirror(front_run.EXPORTS).wrap(command)
+    dynamics = None
+    if args.dynamics_episode_id:
+        from ddevsim.dynamics_data.expert_capture import ExpertCapture
+        dynamics = ExpertCapture((*front_run.IMPORT_NAMES, STEERING_IMPORT),
+                                 front_run.EXPORTS, native_log_period_s=.005,
+                                 max_duration_s=args.stop_at or 125.)
+    training = None
+    export_names = front_run.EXPORTS
+    import_names = (*front_run.IMPORT_NAMES, STEERING_IMPORT)
+    if args.lift_training_capture:
+        from ddevsim.dynamics_data.lift_training import WindowRecorder, add_exports, phase_label
+        training = WindowRecorder()
+        export_names = add_exports(model, export_names)
+        physical_command = command
+        label = None
+
+        def command(now_s, values):
+            nonlocal label
+            approach = controller.approach
+            if approach is not None and not approach.ready:
+                stage, active = 'approach', approach
+            elif controller.rear_started:
+                stage, active = 'rear', controller.rear
+            else:
+                stage, active = 'front', controller.front
+            action = physical_command(now_s, values[:len(front_run.EXPORTS)])
+            label = phase_label(lift_scene.side, stage,
+                                active.phase if stage == 'approach' else active.mode)
+            return action
+
+        def record_step(t0, t1, before, action, after):
+            training.append(t0, t1, before, action, after, label)
+
     native = run_stepwise(model / "simfile.sim", command,
-                          output / "native_5ms.csv",
-                          (*front_run.IMPORT_NAMES, STEERING_IMPORT),
-                          front_run.EXPORTS, log_decimation=10,
+                          None if dynamics else output / "native_5ms.csv",
+                          import_names, export_names, log_decimation=10,
+                          transition_sink=(record_step if training is not None else
+                                           dynamics.on_transition if dynamics else None),
+                          transition_every_step=training is not None,
                           demonstration_dir=(output / 'demonstration' if capture_enabled else None),
                           stop_at_s=args.stop_at,
                           stop_when=(lambda now_s: (
@@ -478,13 +679,14 @@ def main(argv=None) -> None:
                               rear_config.post_complete_observe_s))))
     front_rows = trial.front_truth.rows if trial else controller.front.rows
     rear_rows = trial.rear_truth.rows if trial else controller.rear.rows
-    if trial:
+    if trial and dynamics is None:
         _write_rows(output / "front_observed_20ms.csv", controller.front.rows)
         _write_rows(output / "rear_observed_20ms.csv", controller.rear.rows)
-    if controller.approach is not None:
-        _write_rows(output / 'approach_control_20ms.csv', controller.approach.rows)
-    _write_rows(output / "front_control_20ms.csv", front_rows)
-    _write_rows(output / "rear_control_20ms.csv", rear_rows)
+    if dynamics is None:
+        if controller.approach is not None:
+            _write_rows(output / 'approach_control_20ms.csv', controller.approach.rows)
+        _write_rows(output / "front_control_20ms.csv", front_rows)
+        _write_rows(output / "rear_control_20ms.csv", rear_rows)
     path_yo = trial.path_reference_yo_m if trial else controller.front.initial_yo_m
     path_yaw = trial.path_reference_yaw_deg if trial else controller.front.initial_yaw_deg
     front_result = front_run.evaluate_control_rows(
@@ -594,6 +796,43 @@ def main(argv=None) -> None:
     }
     result["front"] = front_result
     result["native"] = native
+    # Preserve the expert's assessment even if the optional SSH upload fails.
+    (output / "result.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    if training is not None:
+        from ddevsim.dynamics_data.lift_training import pit_vertices, schema, training_arrays
+        arrays = training_arrays(training, export_names, result['scenario'])
+        with (output / 'training.npz.part').open('wb') as stream:
+            np.savez_compressed(stream, **arrays)
+        (output / 'training.npz.part').replace(output / 'training.npz')
+        metadata = dict(channels=schema(export_names, import_names),
+                        scenario=result['scenario'], side=lift_scene.side,
+                        pit_vertices_world_m=pit_vertices(result['scenario']).tolist(),
+                        scene_source='TruckSim configured road geometry and native ego pose',
+                        sample_period_s=.02, native_step_s=.0005, samples=len(arrays['t0_s']),
+                        excluded_tail_steps=training.tail_steps,
+                        phase_events=training.events, expert_strategy='wheel_lift',
+                        task_status=result['status'], full_quality_pass=result['status'] == 'PASS',
+                        initial_state_native=arrays['state_before_native'][0].tolist())
+        (output / 'training.json').write_text(json.dumps(metadata, indent=2) + '\n', encoding='utf-8')
+        result['training_capture'] = dict(samples=metadata['samples'], schema_version=2)
+    if dynamics is not None:
+        phase_events = []
+        for scope, rows in (("APPROACH", controller.approach.rows if controller.approach else ()),
+                            ("FR", front_rows), ("RR", rear_rows)):
+            previous = None
+            for row in rows:
+                if row.get("mode") != previous:
+                    phase_events.append(dict(time_s=float(row["time_s"]),
+                                             scope=scope, phase=row.get("mode")))
+                    previous = row.get("mode")
+        result["dynamics_episode"] = dynamics.send(
+            args.dynamics_episode_id, scenario_id="S2_wheel_lift",
+            scenario_parameters=scenario, vehicle_model=model / "run_all.par",
+            expert_strategy="wheel_lift", native_result=native,
+            strategy_result=result, random_seed=args.noise_seed,
+            phase_events=phase_events)
+        from ddevsim.dynamics_data.expert_capture import prune_native_output
+        result["native_temp_pruned_files"] = prune_native_output(output)
     (output / "result.json").write_text(json.dumps(result, indent=2),
                                         encoding="utf-8")
     print(json.dumps({k: v for k, v in result.items() if k != "native"},
