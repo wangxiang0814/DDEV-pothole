@@ -491,10 +491,17 @@ def main(argv=None) -> None:
         # The smooth-road tire projects the steep lip along its local plane.
         # Retract the swing wheel and extend the opposite support on that axle.
         depth = float(scenario["depth_m"])
+        # Partial extension near 28 cm unloads the weak support during
+        # front braking and rear launch on long pits. Ramp to the 30 cm
+        # calibration over one scene grid step, then hold that minimum.
+        # Only the controller schedule changes, never the pit geometry.
+        gain_depth = depth
+        if .26 < depth < .30:
+            gain_depth = float(np.interp(depth, (.26, .27), (.26, .30)))
         knots = (.11, .26, .34)
         front_config = replace(
-            front_config, lip_retraction_n=float(np.interp(depth, knots, (0., 3600., 5075.))),
-            lip_support_n=float(np.interp(depth, knots, (0., 0., 3490.))),
+            front_config, lip_retraction_n=float(np.interp(gain_depth, knots, (0., 3600., 5075.))),
+            lip_support_n=float(np.interp(gain_depth, knots, (0., 0., 3490.))),
             calibrated_preload_n=(5230., -1970., -9850., 11300.),
             calibrated_support_ref_n=(6580., 0., 850., 6000.),
             calibrated_braking_support_n=20., preload_max_reference_rate=1.,
@@ -509,10 +516,10 @@ def main(argv=None) -> None:
             support_feedback_limit_n=950., calibrated_support_ridge=.08,
             calibrated_support_leak_s=11.)
         rear_config = replace(
-            rear_config, lip_retraction_n=float(np.interp(depth, knots, (0., 9500., 18700.))),
-            lip_support_n=float(np.interp(depth, knots, (0., 0., 8410.))),
+            rear_config, lip_retraction_n=float(np.interp(gain_depth, knots, (0., 9500., 18700.))),
+            lip_support_n=float(np.interp(gain_depth, knots, (0., 0., 8410.))),
             calibrated_preload_n=(-4300., 7600., 5100., 4200.),
-            calibrated_lift_delta_n=(-150. + float(np.interp(depth, knots, (0., 0., 580.))), 250., -100., -1250.),
+            calibrated_lift_delta_n=(-150. + float(np.interp(gain_depth, knots, (0., 0., 580.))), 250., -100., -1250.),
             calibrated_crawl_delta_n=(-40., -39., -24., -170.),
             calibrated_brake_delta_n=(148., -560., 175., -1390.),
             calibrated_rebound_relief_mm=-141.,
@@ -522,10 +529,10 @@ def main(argv=None) -> None:
             calibrated_launch_fl_trim_n=75.,
             # Greater axle extension reduces the rear wheel's available run-up.
             crawl_accel_ramp_s=min(2.85 - 3.5 * max(0., length_m - .8),
-                                   float(np.interp(depth, knots, (2.85, 2.85, 2.35)))),
+                                   float(np.interp(gain_depth, knots, (2.85, 2.85, 2.35)))),
             stop_ramp_s=3.65,
-            lower_ramp_s=float(np.interp(depth, knots, (3.2, 3.2, 7.2))),
-            return_ramp_s=float(np.interp(depth, knots, (4.8, 4.8, 9.6))),
+            lower_ramp_s=float(np.interp(gain_depth, knots, (3.2, 3.2, 7.2))),
+            return_ramp_s=float(np.interp(gain_depth, knots, (4.8, 4.8, 9.6))),
             brake_start_before_far_edge_m=min(.30, .38 * length_m),
             # Leave a complete 0.5 s history + 2 s prediction window at rest.
             post_complete_observe_s=3.0,
