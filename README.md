@@ -4,7 +4,7 @@
 
 | 专家 | 冻结配置 | 验证记录 |
 | --- | --- | --- |
-| 抬轮 `wheel_lift` | [居中配载](configs/wheel_lift/centered_payload_release.json) | [18 轮任务与质量验收](docs/WHEEL_LIFT_MISSION.md) |
+| 抬轮 `wheel_lift` | [居中配载、MF52/3114、零常驻制动](configs/wheel_lift/centered_payload_release.json) | [修复与回归对照](docs/WHEEL_LIFT_MF52.md) |
 | 下压 `shallow_press` | [坑形自适应速度](configs/shallow_press/adaptive_speed_expert_20261126.json) | [6 个几何与同速对照](docs/SHALLOW_ADAPTIVE_EXPERT_20261126.md) |
 
 ## 单轮仿真

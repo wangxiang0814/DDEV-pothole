@@ -225,8 +225,11 @@ class RearCycleController:
         if self.preload_start_s is not None and self.mode != "RR_COMPLETE":
             diagonal_preload, preload = self._preload_fractions(now_s)
             if self.mode in ("RR_LOWERING", "RR_RETURN"):
-                release = 1. - quintic_step(now_s, self.lower_start_s,
-                                            cfg.lower_ramp_s + cfg.return_ramp_s)[0]
+                # Keep diagonal preload while the raised axle returns to
+                # its normal height. Early unloading costs the FL support.
+                delay = .55 * cfg.lower_ramp_s if cfg.lip_support_n else 0.
+                release = 1. - quintic_step(now_s, self.lower_start_s + delay,
+                                            cfg.lower_ramp_s + cfg.return_ramp_s - delay)[0]
             else:
                 release = 1.
             command[4] += (cfg.preload_fl_force_n * diagonal_preload +
@@ -268,6 +271,11 @@ class RearCycleController:
                     now_s, self.lift_start_s, cfg.lift_ramp_s)[0])
                 command[4:] = release * (preload * np.asarray(cfg.calibrated_preload_n) +
                                          lift * np.asarray(cfg.calibrated_lift_delta_n))
+                lip = lift
+                if self.mode in ("RR_LOWERING", "RR_RETURN"):
+                    lip *= 1. - quintic_step(now_s, self.lower_start_s, cfg.lower_ramp_s)[0]
+                command[6] += lip * cfg.lip_support_n
+                command[7] -= lip * cfg.lip_retraction_n
                 if self.calibrated_crawl_start_s is not None:
                     crawl_age = now_s - self.calibrated_crawl_start_s
                     crawl = quintic_step(crawl_age, 0.,
@@ -316,8 +324,9 @@ class RearCycleController:
         filtered = self.filter.update(now_s, fz)
         gate = assess_rear_gate(x, filtered, cfg)
         self.last_gate = gate
-        if cfg.calibrated_rebound_gain_n_mm > 0. and self.mode in (
-                "RR_LIFTING", "RR_POSTURE", "RR_HOLD", "RR_CRAWL", "RR_STOP"):
+        if cfg.calibrated_rebound_gain_n_mm > 0. and (
+                self.mode in ("RR_LIFTING", "RR_POSTURE", "RR_HOLD", "RR_CRAWL", "RR_STOP")
+                or (cfg.lip_support_n > 0. and self.mode == "RR_LOWERING")):
             travel_relief = cfg.calibrated_rebound_gain_n_mm * (
                 cfg.calibrated_rebound_relief_mm - x["Jnc_R1"])
             roll_relief = cfg.calibrated_roll_relief_n_deg * (

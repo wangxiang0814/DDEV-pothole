@@ -242,10 +242,13 @@ class ClosedLoopRunConfig:
     reference_hold_s: float = 56.0
     init_max_vx_kph: float = 0.1
     ready_attitude_limit_deg: float = 5.0
+    lip_retraction_n: float = 0.
+    lip_support_n: float = 0.
     calibrated_preload_n: tuple[float, float, float, float] | None = None
     calibrated_preload_ramp_s: float = 4.
     calibrated_preload_settle_s: float = 1.
     calibrated_support_ref_n: tuple[float, float, float, float] | None = None
+    calibrated_swing_gain: tuple[tuple[float, ...], ...] | None = None
     calibrated_support_ridge: float = .08
     calibrated_support_leak_s: float = 0.
     calibrated_braking_support_n: float = 0.
@@ -409,6 +412,8 @@ class RearCycleConfig:
     preload_fl_force_n: float = -3200.0
     preload_fr_force_n: float = 6400.0
     preload_rl_force_n: float = 0.0
+    lip_retraction_n: float = 0.
+    lip_support_n: float = 0.
     calibrated_preload_n: tuple[float, float, float, float] | None = None
     calibrated_lift_delta_n: tuple[float, float, float, float] | None = None
     calibrated_brake_delta_n: tuple[float, float, float, float] | None = None

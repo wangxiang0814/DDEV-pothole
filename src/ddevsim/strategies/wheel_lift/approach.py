@@ -14,11 +14,11 @@ class ApproachConfig:
     settle_s: float = .8
     speed_mps: float = 4. / 3.6
     acceleration_mps2: float = .6
-    deceleration_mps2: float = .5
+    deceleration_mps2: float = .35
     position_gain_s: float = 1.4
-    speed_kp_nm_per_mps: float = 165.
+    speed_kp_nm_per_mps: float = 320.
     speed_ki_nm_per_m: float = 65.
-    rolling_torque_nm: float = 28.
+    rolling_torque_nm: float = 9.
     integral_limit_nm: float = 125.
     torque_limit_nm: float = 500.
     torque_slew_nm_s: float = 1000.
@@ -111,7 +111,7 @@ class PitApproach:
                         self.terminal_brake = True
                     if self.terminal_brake:
                         self.speed_reference_mps = 0.
-                        if speed > c.stop_speed_kph / 3.6:
+                        if abs(speed) > c.stop_speed_kph / 3.6:
                             torque_target = -c.speed_kp_nm_per_mps * speed
                     else:
                         remaining = max(0., distance)

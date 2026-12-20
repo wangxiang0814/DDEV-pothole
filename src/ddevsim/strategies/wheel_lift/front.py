@@ -92,6 +92,8 @@ class LiftCrawlController:
             slow_error_n=self.config.preload_slow_tracking_error_n,
             pause_error_n=self.config.preload_pause_tracking_error_n)
         self.swing_gain = np.asarray(gain["gain_fz_per_command"], dtype=float)
+        if config.calibrated_swing_gain is not None:
+            self.swing_gain = np.asarray(config.calibrated_swing_gain, dtype=float)
         static_gain = np.asarray(json.loads((evidence / "gain_matrix.json").read_text(
             encoding="utf-8"))["gains"]["Fz_n"], dtype=float)
         if contact_gains is not None:
@@ -186,17 +188,19 @@ class LiftCrawlController:
             self._tick(now_s, x)
         base = np.asarray(self.trace.at(self.preload_clock.progress_s), dtype=float)
         # The validated preload trace ends at 48 s and holds its final command.
-        extra_fr = 0.
+        extra_fl = extra_fr = 0.
         extra_rl = 0.
         if self.lift_start_s is not None:
             lift_fraction = quintic_step(now_s, self.lift_start_s, self.config.lift_ramp_s)[0]
-            extra_fr = self.config.fr_lift_force_n * lift_fraction
+            extra_fl = self.config.lip_support_n * lift_fraction
+            extra_fr = (self.config.fr_lift_force_n - self.config.lip_retraction_n) * lift_fraction
             extra_rl = self.config.rl_support_force_n * quintic_step(
                 now_s, self.lift_start_s + self.config.lift_ramp_s,
                 self.config.support_ramp_s)[0]
         if self.lower_start_s is not None:
             lower_fraction = quintic_step(now_s, self.lower_start_s,
                                           self.config.lower_ramp_s)[0]
+            extra_fl *= 1. - lower_fraction
             extra_fr *= 1. - lower_fraction
             extra_rl *= 1. - lower_fraction
             return_scale = 1. - quintic_step(now_s, self.lower_start_s +
@@ -209,6 +213,7 @@ class LiftCrawlController:
                                self.support.correction[0], self.fr_correction_n,
                                extra_rl + self.support.correction[1],
                                self.support.correction[2]])
+        base[4] += return_scale * extra_fl
         base[5] += return_scale * extra_fr
         if self.mode == "LOWERING":
             torque_fraction = 1. - quintic_step(

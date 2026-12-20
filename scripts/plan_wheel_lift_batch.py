@@ -49,7 +49,10 @@ def main():
                         help="controller manifest used by every run in the plan")
     parser.add_argument("--exclude-design", type=Path, action="append", default=[],
                         help="exclude scene tuples from an existing design.json")
-    parser.add_argument("--boundaries-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--boundaries-only", action="store_true")
+    mode.add_argument("--regression", action="store_true",
+                      help="reproduce the 18 paired release checks including the second noise seed")
     args = parser.parse_args()
     validate_identifier(args.plan_id)
     if args.pairs < 1 or args.seed < 0:
@@ -60,7 +63,14 @@ def main():
     validate_identifier(f"{args.plan_id}_{max(args.pairs, len(BOUNDARIES)):03d}_right")
     excluded = {tuple(case) for path in args.exclude_design
                 for case in json.loads(path.read_text(encoding="utf-8"))["cases"]}
-    cases = BOUNDARIES if args.boundaries_only else sample_cases(args.pairs, args.seed, excluded)
+    cases = BOUNDARIES if args.boundaries_only or args.regression else sample_cases(args.pairs, args.seed, excluded)
+    if args.regression:
+        if manifest != MANIFEST.resolve() or excluded:
+            parser.error("--regression uses fixed manifests and scenes")
+        second = manifest.with_name("centered_payload_release_seed17.json")
+        if not second.is_file():
+            parser.error("second noise manifest missing")
+        cases += tuple(BOUNDARIES[i - 1] for i in (2, 4, 5))
     output = (ROOT / "runs" / "_plans" / args.plan_id).resolve()
     expected = ROOT.resolve() / "runs" / "_plans" / args.plan_id
     if output != expected:
@@ -77,11 +87,12 @@ def main():
             plan["runs"].append({
                 "strategy": "wheel_lift", "case": "seed_repeat", "run_id": run_id,
                 "args": ["--lift-scene", str(path), "--approach-distance-m", str(distance),
-                         "--manifest", str(manifest)],
+                         "--manifest", str(second if args.regression and index > len(BOUNDARIES) else manifest)],
             })
     (output / "plan.json").write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
     (output / "design.json").write_text(json.dumps({
-        "method": "paired boundaries" if args.boundaries_only else "integer Latin hypercube",
+        "method": ("paired two-seed regression" if args.regression else
+                   "paired boundaries" if args.boundaries_only else "integer Latin hypercube"),
         "manifest": str(manifest),
         "excluded_designs": [str(path.resolve()) for path in args.exclude_design],
         "seed": args.seed, "pairs": len(cases), "runs": len(plan["runs"]),

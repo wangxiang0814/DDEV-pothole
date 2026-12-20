@@ -1,5 +1,6 @@
 """Run a wheel-lift plan locally, persist each episode and sync it over SSH."""
 import argparse
+import zipfile
 import hashlib
 from datetime import datetime, timezone
 import json
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from assess_lift_mission import assess
 from ddevsim.dynamics_data.lift_upload import upload
+from ddevsim.dynamics_data.lift_training import validate_release_capture
 from ddevsim.runtime.run_workspace import run_output_path, sha256_file, validate_identifier
 
 # Version 1 included the launcher itself in the source hash. Reproduce that
@@ -129,11 +131,15 @@ def main():
     parser.add_argument("--batch-id", required=True)
     parser.add_argument("--limit", type=int, help="process at most this many planned episodes")
     parser.add_argument("--local-only", action="store_true")
+    parser.add_argument("--compact-logs", action="store_true",
+                        help="use Windows NTFS compression on completed CSV logs, without changing their format")
     parser.add_argument("--ssh-host", default=os.getenv("DDEV_DYNAMICS_SSH_HOST", "ddev-pi"))
-    parser.add_argument("--remote-dir", default=os.getenv("DDEV_LIFT_REMOTE_DIR",
-                        "/home/ps/wangxiang/ddev-dynamics/datasets/raw/wheel_lift_50hz"))
+    parser.add_argument("--remote-dir", default=os.getenv("DDEV_LIFT_MF52_REMOTE_DIR",
+                        "/home/ps/wangxiang/ddev-dynamics/datasets/raw/wheel_lift_50hz_mf52_zero_v2"))
     parser.add_argument("--remote-python", default=os.getenv("DDEV_LIFT_REMOTE_PYTHON", "python3"))
     args = parser.parse_args()
+    if not args.local_only and args.remote_dir.rstrip("/").endswith("/wheel_lift_50hz"):
+        parser.error("legacy wheel_lift_50hz is reserved for old trajectories")
     validate_identifier(args.batch_id)
     jobs, identity, legacy_source = jobs_for(args.plan.resolve(), args.batch_id)
     if args.limit is not None and args.limit < 1:
@@ -190,6 +196,22 @@ def collect(args, jobs, identity, legacy_source, batch):
             if (not data.is_file() or metadata is None or not result_path.is_file() or
                     not (output / "native_5ms.csv").is_file()):
                 raise RuntimeError(f"missing complete capture; see {output / 'run.log'}")
+            if args.compact_logs:
+                subprocess.run(["compact.exe", "/C", "/EXE:LZX", "/Q", *map(str, output.glob("*.csv"))],
+                               check=True, stdout=subprocess.DEVNULL)
+            trajectory = validate_release_capture(data, metadata)
+            entry.update(samples=metadata["samples"], local=str(output), imitation_trainable=False)
+            plant = metadata["dynamic_plant"]
+            for asset, key in (("run_all.par", "par_sha256"), ("tire_comparison.tir", "tire_sha256")):
+                if sha256_file(output / "model" / asset) != plant[key]:
+                    raise ValueError("plant provenance mismatch: " + asset)
+            if metadata["scenario"] != result["scenario"] or metadata["side"] != side:
+                raise ValueError("episode scenario or physical side mismatch")
+            if entry.get("local_sha256") and sha256_file(data) != entry["local_sha256"]:
+                raise ValueError("previously recorded training archive changed")
+            entry.update(physical_pass=mission.get("physical_pass", False))
+            if not (entry["physical_pass"] and quality_pass and metadata["full_quality_pass"]):
+                raise RuntimeError("failed mission or full quality; diagnostic retained locally only")
             group = [scene[key] for key in ("length_cm", "width_cm", "depth_cm", "offset_cm")]
             group.append(metadata["scenario"]["approach_distance_m"])
             # Previously acknowledged records remain byte-for-byte traceable.
@@ -205,7 +227,15 @@ def collect(args, jobs, identity, legacy_source, batch):
                 write(summary_path, summary)
                 failed += 1
                 continue
-            metadata.update(episode_id=episode_id, batch_id=args.batch_id,
+            digest = sha256_file(data)
+            duplicate = next((key for key, prior in summary["episodes"].items()
+                              if key != episode_id and (prior.get("local_sha256") == digest or
+                              prior.get("trajectory_sha256") == trajectory)), None)
+            if duplicate:
+                raise ValueError("duplicate training archive of " + duplicate)
+            entry["trajectory_sha256"] = trajectory
+            metadata.update(episode_id=episode_id, batch_id=args.batch_id, physical_audit=mission,
+                            trajectory_sha256=trajectory,
                             mirror_group=group, mission_pass=mission["mission_pass"],
                             full_quality_pass=quality_pass, imitation_trainable=quality_pass and
                             mission["mission_pass"], dynamics_candidate=True,
@@ -214,8 +244,7 @@ def collect(args, jobs, identity, legacy_source, batch):
                                         ("code", "vehicle_sha256", "manifest_sha256", "generated_assets",
                                          "effective_options", "source_assets")},
                             batch_source_sha256=identity["source_sha256"])
-            entry.update(imitation_trainable=metadata["imitation_trainable"],
-                         samples=metadata["samples"], local=str(output), local_sha256=sha256_file(data))
+            entry.update(imitation_trainable=metadata["imitation_trainable"], local_sha256=digest)
             write(output / "training_batch_metadata.json", metadata)
             write(summary_path, summary)
             if destination is not None and (
@@ -229,7 +258,7 @@ def collect(args, jobs, identity, legacy_source, batch):
             entry.pop("error", None)
             print(f"{prefix} sync={entry['ack']['status'] if destination else 'local-only'}", flush=True)
             failed += not metadata["imitation_trainable"]
-        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as exc:
+        except (OSError, KeyError, ValueError, RuntimeError, zipfile.BadZipFile, subprocess.SubprocessError) as exc:
             entry["error"] = str(exc)
             print(f"{prefix} ERROR {exc}", file=sys.stderr, flush=True)
             failed += 1

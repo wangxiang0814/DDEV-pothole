@@ -1,5 +1,7 @@
 # 左右单轮迹抬轮与仿真数据采集方案
 
+当前使用[零常驻制动抬轮策略](WHEEL_LIFT_MF52.md)。训练入口只接受居中载荷、四条 MF52/3114、0 MPa 常驻制动、原生回显核验通过的运行。历史内置轮胎数据保留原标签，不与新车数据合并。
+
 2026-11-13：按用户要求新增**任务级验收**——目标轮抬起越过坑槽、任何车轮不得掉入坑内；原专家验收阈值与状态不变，两者并列记录。判据、检查脚本与当前左右成对结果见[抬轮过坑任务级验收](WHEEL_LIFT_MISSION.md)。
 
 ## 场景参数
@@ -23,6 +25,22 @@ python scripts/plan_wheel_lift_batch.py --plan-id lift_lhs128 --pairs 128 --seed
 python -u scripts/collect_wheel_lift_batch.py --plan runs/_plans/lift_lhs128/plan.json --batch-id lift_v1
 ```
 
+复现边界回归可用下面两条命令。六组几何做左右镜像，再对第 2、4、5 组更换反馈噪声种子。18 轮仅供验收。
+
+```powershell
+python scripts/plan_wheel_lift_batch.py --plan-id mf52_qa --regression
+python -u scripts/collect_wheel_lift_batch.py --plan runs/_plans/mf52_qa/plan.json --batch-id mf52_qa_local --local-only --compact-logs
+```
+
+正式采样若选 1024 轮，用新的计划名和批次名。每 512 个场景点生成 1024 个左右轮次，实际合格数以验收为准。已存在的批次不可复用到新代码。以下命令将启动上传。
+
+```powershell
+python scripts/plan_wheel_lift_batch.py --plan-id mf52_lhs512 --pairs 512 --seed 20261220
+python -u scripts/collect_wheel_lift_batch.py --plan runs/_plans/mf52_lhs512/plan.json --batch-id mf52_zero_v2 --compact-logs
+```
+
+可选的 `--compact-logs` 只对本机已完成的 CSV 使用 Windows NTFS LZX 透明压缩，不改变内容和文件名。SSH 默认目标为 `ddev-pi:/home/ps/wangxiang/ddev-dynamics/datasets/raw/wheel_lift_50hz_mf52_zero_v2`，环境变量使用 `DDEV_LIFT_MF52_REMOTE_DIR`。旧目录 `wheel_lift_50hz` 保留。先做磁盘检查与小批同步校验。上传仍为 NPZ 和 JSON，原始 CSV、PAR、VS 与 VSB 保留在本机。服务器需从新目录独立构建快照，用训练组重算归一化，动力学代理和控制模型均须更新数据来源。
+
 按本机采集配置使用 SSH 同步。可用 `--ssh-host`、`--remote-dir`、`--remote-python` 修改。终端显示轮次、侧别、求解中提示、任务与质量结果、样本数和上传回执。重复运行相同命令会复用完整本地结果，并重试缺少校验回执的上传。若中断发生在求解途中，已有部分文件的轮次保留诊断，需用新轮次标识重跑。批次绑定清单、场景、控制配置和源码哈希。
 
 每轮结束先打印实际坑长、宽、深、横向偏移、初始距离、坑近沿与中心坐标、附着系数、TruckSim 仿真时长和本机运行耗时。随后显示任务是否成功、两个目标轮是否均抵达坑远侧、最小净空、是否掉轮、完整质量结果及 50 Hz 样本量，再单独报告同步状态。任务成功采用原生轮迹复核，要求目标轮均从近侧越过远沿并恢复四轮，且坑上方没有轮胎降至路面参考高度以下。重用的旧轮次若未保存本机耗时，显示 `wall=n/a`。逐轮信息同时写入批次 JSON。
@@ -44,7 +62,7 @@ python -u scripts/collect_wheel_lift_batch.py --plan runs/_plans/lift_lhs128/pla
 - `pit_ego[N,8]` 是长宽深、中心纵横距离、坑轴相对航向、中心直线距离和中心方位角。另存四个顶点及近/远沿中心的纵向距离。用同帧 `Xo/Yo/Yaw` 将场景真值转入 X 向前、Y 向左的自车平面。推理时用结构化感知重建同定义输入。
 - `stage/phase/target_wheel` 标记区间首动作。左侧 FL→RL，右侧 FR→RR。精确转移时刻另存于 `phase_events`。
 
-`t0_s` 是动作前状态，`t1_s` 是 40 个 0.5 ms 积分子步后的状态。相邻区间的末状态和首状态一致。动作生成用首条指令作为 50 Hz 标签。动力学模型用首条动作时属于降采样近似，保存的原生子步动作可用于检验近似影响。0.5 s 历史可取 25 个采样点，若包含两个端点则取 26 个。2.0 s 预测使用 100 个转移。按 episode 切窗，镜像轮次按 `mirror_group` 放在同一数据集划分。只有任务和完整质量均 PASS 才进入默认模仿集。其余轨迹带标签保留，供诊断及筛选后用于动力学建模。
+`t0_s` 是动作前状态，`t1_s` 是 40 个 0.5 ms 积分子步后的状态。相邻区间的末状态和首状态一致。动作生成用首条指令作为 50 Hz 标签。动力学模型用首条动作时属于降采样近似，保存的原生子步动作可用于检验近似影响。0.5 s 历史可取 25 个采样点，若包含两个端点则取 26 个。2.0 s 预测使用 100 个转移。按 episode 切窗，镜像轮次按 `mirror_group` 放在同一数据集划分。只有任务、完整质量和附加物理检查均 PASS 且数据检查通过，才能进入默认模仿集并上传。失败轨迹仅在本机保留。新批次额外记录轨迹哈希，逐轮校核动作顺序、时间、状态连续性、物理轮位和场景坐标。
 
 新版服务器目录独立于旧 100 Hz HDF5 数据。两种模型的训练代码需读取新版 NPZ 和 JSON 后再切窗。本入口采集动力学和结构化场景。
 

@@ -186,6 +186,8 @@ def main(argv=None) -> None:
             parser.error(str(exc))
         if lift_scene.side == 'left' and (args.demonstration_config or args.dynamics_episode_id):
             parser.error('left-side native logs are supported; legacy capture requires phase-label migration')
+    if args.lift_training_capture and not args.centered_payload_trial:
+        parser.error("training requires the centered MF52 zero-brake profile")
     responsive = args.efficiency_profile == 'responsive'
     if responsive and args.approach_distance_m is None:
         parser.error('responsive cycle requires a fixed-origin approach')
@@ -200,7 +202,7 @@ def main(argv=None) -> None:
         if lift_scene is None or args.support_allocation != 'off' or args.support_allocation_gains is not None:
             parser.error('centered payload trial requires an explicit lift scene and no legacy support QP gains')
         if args.demonstration_config or getattr(args, 'dynamics_episode_id', None):
-            parser.error('centered payload trial is not released for demonstration or dynamics collection')
+            parser.error('use --lift-training-capture for the centered MF52 profile')
     capture_enabled = False
     if args.demonstration_config:
         from ddevsim.demonstration.cameras import load_config
@@ -486,18 +488,31 @@ def main(argv=None) -> None:
     centered_provenance = None
     if args.centered_payload_trial:
         length_m = float(scenario['length_m'])
+        # The smooth-road tire projects the steep lip along its local plane.
+        # Retract the swing wheel and extend the opposite support on that axle.
+        depth = float(scenario["depth_m"])
+        knots = (.11, .26, .34)
         front_config = replace(
-            front_config, calibrated_preload_n=(5230., -1970., -9850., 11300.),
+            front_config, lip_retraction_n=float(np.interp(depth, knots, (0., 3600., 5075.))),
+            lip_support_n=float(np.interp(depth, knots, (0., 0., 3490.))),
+            calibrated_preload_n=(5230., -1970., -9850., 11300.),
             calibrated_support_ref_n=(6580., 0., 850., 6000.),
             calibrated_braking_support_n=20., preload_max_reference_rate=1.,
             ready_attitude_limit_deg=7.85, rl_support_force_n=0.,
-            crawl_accel_ramp_s=1.65, stop_ramp_s=3.9,
+            crawl_accel_ramp_s=1.65, stop_ramp_s=3.9 - 2.1 * max(0., length_m - .75),
             brake_start_before_far_edge_m=min(.72, .9 * length_m),
-            support_feedback_limit_n=950., calibrated_support_ridge=.05,
+            # Measured at 26 cm in the centered MF52 hold, FL/RL/RR,
+            # independent +/-250 N pulses, 2.6-3.0 s settled averages.
+            calibrated_swing_gain=((-0.02885255, 0.00167363, 0.00343668),
+                                   (0.04151996, -0.01027985, 0.02680389),
+                                   (-0.01285822, 0.00727501, -0.02852618)),
+            support_feedback_limit_n=950., calibrated_support_ridge=.08,
             calibrated_support_leak_s=11.)
         rear_config = replace(
-            rear_config, calibrated_preload_n=(-4300., 7600., 5100., 4200.),
-            calibrated_lift_delta_n=(-150., 250., -100., -1250.),
+            rear_config, lip_retraction_n=float(np.interp(depth, knots, (0., 9500., 18700.))),
+            lip_support_n=float(np.interp(depth, knots, (0., 0., 8410.))),
+            calibrated_preload_n=(-4300., 7600., 5100., 4200.),
+            calibrated_lift_delta_n=(-150. + float(np.interp(depth, knots, (0., 0., 580.))), 250., -100., -1250.),
             calibrated_crawl_delta_n=(-40., -39., -24., -170.),
             calibrated_brake_delta_n=(148., -560., 175., -1390.),
             calibrated_rebound_relief_mm=-141.,
@@ -505,8 +520,15 @@ def main(argv=None) -> None:
             calibrated_roll_relief_deg=8.65,
             calibrated_roll_relief_n_deg=1150., calibrated_roll_swing_ratio=.12,
             calibrated_launch_fl_trim_n=75.,
-            crawl_accel_ramp_s=4.78 - 3.5 * max(0., length_m - .8), stop_ramp_s=3.65,
-            brake_start_before_far_edge_m=min(.45, .56 * length_m),
+            # Greater axle extension reduces the rear wheel's available run-up.
+            crawl_accel_ramp_s=min(2.85 - 3.5 * max(0., length_m - .8),
+                                   float(np.interp(depth, knots, (2.85, 2.85, 2.35)))),
+            stop_ramp_s=3.65,
+            lower_ramp_s=float(np.interp(depth, knots, (3.2, 3.2, 7.2))),
+            return_ramp_s=float(np.interp(depth, knots, (4.8, 4.8, 9.6))),
+            brake_start_before_far_edge_m=min(.30, .38 * length_m),
+            # Leave a complete 0.5 s history + 2 s prediction window at rest.
+            post_complete_observe_s=3.0,
             posture_target_roll_deg=-6.5, posture_target_clearance_m=.015,
             posture_timeout_s=6., settle_dwell_s=4.)
         original_sha = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -516,7 +538,7 @@ def main(argv=None) -> None:
                                    model_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                                    vehicle_sha256=vehicle_identity(path),
                                    experimental=True,
-                                   feedback_seed='centered force calibration; front support feedback seeded from legacy gain')
+                                   feedback_seed='centered force calibration; MF52 FR swing central difference +/-250 N')
         if args.rear_preload_fl_unload_n is not None:
             if rear_config.calibrated_preload_n is None:
                 parser.error('rear preload FL unload trial needs the calibrated centered posture')
@@ -625,6 +647,9 @@ def main(argv=None) -> None:
     left_side = lift_scene is not None and lift_scene.side == 'left'
     if left_side:
         command = SideMirror(front_run.EXPORTS).wrap(command)
+    if args.centered_payload_trial:
+        from ddevsim.vehicle_profiles.mf52 import NativeActuation
+        command = NativeActuation(command)
     dynamics = None
     if args.dynamics_episode_id:
         from ddevsim.dynamics_data.expert_capture import ExpertCapture
@@ -658,6 +683,10 @@ def main(argv=None) -> None:
         def record_step(t0, t1, before, action, after):
             training.append(t0, t1, before, action, after, label)
 
+    plant_record = None
+    if args.centered_payload_trial:
+        from ddevsim.vehicle_profiles.mf52 import configure_dynamic_plant, verify_dynamic_plant
+        plant_record = configure_dynamic_plant(model, import_names)
     native = run_stepwise(model / "simfile.sim", command,
                           None if dynamics else output / "native_5ms.csv",
                           import_names, export_names, log_decimation=10,
@@ -677,6 +706,10 @@ def main(argv=None) -> None:
                               controller.rear.mode_start_s is not None and
                               now_s - controller.rear.mode_start_s >=
                               rear_config.post_complete_observe_s))))
+    if plant_record is not None:
+        plant_record = verify_dynamic_plant(model, plant_record)
+        centered_provenance.update(model_sha256=plant_record["par_sha256"],
+                                   vehicle_sha256=vehicle_identity(path))
     front_rows = trial.front_truth.rows if trial else controller.front.rows
     rear_rows = trial.rear_truth.rows if trial else controller.rear.rows
     if trial and dynamics is None:
@@ -750,6 +783,7 @@ def main(argv=None) -> None:
     result['identified_gain_provenance'] = gain_provenance
     if centered_provenance is not None:
         result['vehicle_profile'] = centered_provenance
+        result['dynamic_plant'] = plant_record
     if allocation is not None:
         result['support_allocation'] = {**allocation.summary(), 'config': asdict(allocation.config),
                                          'provenance': allocation_provenance}
@@ -804,7 +838,7 @@ def main(argv=None) -> None:
         with (output / 'training.npz.part').open('wb') as stream:
             np.savez_compressed(stream, **arrays)
         (output / 'training.npz.part').replace(output / 'training.npz')
-        metadata = dict(channels=schema(export_names, import_names),
+        metadata = dict(dynamic_plant=plant_record, channels=schema(export_names, import_names),
                         scenario=result['scenario'], side=lift_scene.side,
                         pit_vertices_world_m=pit_vertices(result['scenario']).tolist(),
                         scene_source='TruckSim configured road geometry and native ego pose',

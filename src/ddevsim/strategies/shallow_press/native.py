@@ -2,6 +2,7 @@
 from collections import deque
 import math
 import re
+from ddevsim.vehicle_profiles.mf52 import release_constant_brake
 import numpy as np
 from ddevsim.runtime.contracts import Observation
 from ddevsim.units import si_factor
@@ -36,17 +37,6 @@ def contact_patch_comparison(text,length_m):
                          'L_CONTACT_X_CONSTANT '+format(length_m*1000,'.9g'),text)
     if count!=4:raise ValueError('expected four point contact tires')
     return result
-
-
-def release_constant_brake(text):
-    pattern=r'(ENTER_PARSFILE Procedures\\[^\n]+\n)(.*?)(EXIT_PARSFILE Procedures\\[^\n]+)'
-    def modify(match):
-        body,count=re.subn(r'(?m)^PBK_CON_CONSTANT[ \t]+1[ \t]*$','PBK_CON_CONSTANT 0',match.group(2))
-        if count!=1:raise ValueError('expected one inherited constant brake')
-        return match.group(1)+body+match.group(3)
-    amended,count=re.subn(pattern,modify,text,flags=re.S)
-    if count!=1:raise ValueError('expected one independent procedure')
-    return amended
 
 
 class NativePreviewBridge:

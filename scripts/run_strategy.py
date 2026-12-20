@@ -108,7 +108,14 @@ def main(argv=None):
         parser.error('shallow_press control law is not implemented; use prepare_strategy_case.py to prepare scenes')
     # Import only after strategy selection. All options retain the verified launcher semantics.
     from ddevsim.strategies.wheel_lift.verified_cli import build_command
-    path = args.manifest or ROOT / 'configs/wheel_lift/recommended.json'
+    default_release = args.case == 'seed_repeat' and not (
+        args.reference_model or args.demonstration_config or args.dynamics_episode_id)
+    if args.manifest is None and default_release:
+        path = ROOT / 'configs/wheel_lift/centered_payload_release.json'
+        if args.lift_scene is None:
+            args.lift_scene = ROOT / 'scenarios/wheel_lift/right_nominal.json'
+    else:
+        path = args.manifest or ROOT / 'configs/wheel_lift/recommended.json'
     path = path.resolve()
     manifest = json.loads(path.read_text(encoding='utf-8'))
     if manifest.get('strategy_id', 'wheel_lift') != args.strategy:
@@ -149,6 +156,12 @@ def main(argv=None):
               'solver_step_s': .0005, 'control_period_s': .02,
               'source_assets': {}, 'scope': manifest['scope']}
     options = record['effective_options']
+    if not options.get('centered-payload-trial'):
+        if args.lift_training_capture:
+            parser.error('legacy plant unavailable for training; use centered_payload_release.json')
+        record['legacy_diagnostic'] = True
+        print('Legacy diagnostic: inherited braking and built-in tires. Do not use for training.',
+              file=sys.stderr)
     if options.get('centered-payload-trial'):
         if args.lift_scene is None or args.demonstration_config or args.dynamics_episode_id:
             parser.error('centered payload trial requires --lift-scene and is not released for collection')
@@ -187,6 +200,9 @@ def main(argv=None):
     if (run_dir / 'model/run_all.par').is_file():
         record = json.loads((run_dir / 'run_manifest.json').read_text(encoding='utf-8'))
         record['vehicle_sha256'] = vehicle_identity(run_dir / 'model/run_all.par')
+        tire = run_dir / 'model/tire_comparison.tir'
+        if tire.is_file():
+            record.setdefault('generated_assets', {})['model/tire_comparison.tir'] = sha256_file(tire)
         write_run_manifest(run_dir, record)
     print('Run directory:', run_dir)
     print('Worker exit:', code, '(details in run.log)')

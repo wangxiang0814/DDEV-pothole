@@ -188,3 +188,82 @@ def schema(exports, imports):
                 axes={"ego": "X forward, Y left, yaw positive toward left; origin Xo/Yo",
                       "body_velocity": "Vx_SM/Vy_SM sprung CG body X/Y; Vz_SM sprung CG native nz vertical",
                       "wheel_order": list(WHEEL_CHANNEL_SUFFIX)})
+
+def validate_release_capture(path, metadata):
+    """Check the persisted schema and physical FSM timeline before batch upload."""
+    from ddevsim.vehicle_profiles.mf52 import NativeActuation, TIRE_SHA256
+
+    plant = metadata.get("dynamic_plant") or {}
+    if (plant.get("echo_verified") is not True or plant.get("mode") != 3114
+            or plant.get("pressure_mpa") != 0 or plant.get("tire_sha256") != TIRE_SHA256
+            or metadata["channels"]["schema_version"] != 2):
+        raise ValueError("unverified or legacy wheel-lift plant")
+    expected = (*_corners("IMP_MYUSM_"), *_corners("IMP_FS_"), "IMP_STEER_SW")
+    if tuple(metadata["channels"]["import_names"]) != expected:
+        raise ValueError("incorrect actuator order")
+    events = metadata["phase_events"]
+    times = np.array([e["time_s"] for e in events])
+    if not events or not np.isfinite(times).all() or np.any(np.diff(times) <= 0):
+        raise ValueError("invalid phase event timestamps")
+    labels = [phase_label(metadata["side"], e["stage"], e["phase"]) for e in events]
+    if any(label[2] != e["target_wheel"] for label, e in zip(labels, events)):
+        raise ValueError("phase event references the wrong physical wheel")
+    if not all(e["stage"] in ("approach", "front", "rear") and
+               abs(e["command_timestamp_s"] - e["time_s"] - NATIVE_DT) < 1e-8 for e in events):
+        raise ValueError("invalid stage or native command time")
+    if metadata["sample_period_s"] != PERIOD or metadata["native_step_s"] != NATIVE_DT:
+        raise ValueError("unexpected training sample clock")
+    with np.load(path, allow_pickle=False) as data:
+        n = metadata["samples"]
+        names = metadata["channels"]["export_names"]
+        if metadata["channels"] != schema(names, metadata["channels"]["import_names"]):
+            raise ValueError("invalid training field order or unit metadata")
+        channels = len(names)
+        shapes = dict(t0_s=(), t1_s=(), state_si=(23,), target_next_si=(18,),
+                      state_before_native=(channels,), state_after_native=(channels,),
+                      actions_native_si=(STEPS, 9), actions_mean_si=(9,),
+                      actions_commanded_si=(9,), pit_ego=(8,), pit_vertices_ego_m=(4, 2),
+                      pit_edge_center_x_ego_m=(2,))
+        for key, shape in shapes.items():
+            a = data[key]
+            if not n or a.shape != (n, *shape) or not np.isfinite(a).all():
+                raise ValueError("bad training array: " + key)
+        t = data["t0_s"]
+        actions = data["actions_native_si"]
+        before = data["state_before_native"]
+        pose = before[:, [names.index(k) for k in ("Xo", "Yo", "Yaw")]]
+        if not np.allclose(relative_pit(metadata["scenario"], pose), data["pit_ego"], atol=1e-9, rtol=0):
+            raise ValueError("incorrect ego-relative pit geometry")
+        for source, fields, target in ((before, STATE, "state_si"),
+                                       (data["state_after_native"], TARGET, "target_next_si")):
+            projected = source[:, [names.index(k) for k in fields]] * [channel_contract(k)[2] for k in fields]
+            if not np.array_equal(projected, data[target]):
+                raise ValueError("native/SI mismatch: " + target)
+        caps = np.asarray(NativeActuation.caps)
+        rates = np.asarray(NativeActuation.rates)
+        caps[-1] = np.deg2rad(caps[-1])
+        rates[-1] = np.deg2rad(rates[-1])
+        delta = np.diff(actions.reshape(-1, 9), axis=0, prepend=np.zeros((1, 9)))
+        if np.any(abs(actions) > caps + 1e-7) or np.any(abs(delta) > NATIVE_DT * rates + 1e-7):
+            raise ValueError("native action exceeds the shared actuator envelope")
+        if (not np.allclose(data["t1_s"] - t, PERIOD, atol=1e-8, rtol=0)
+                or not np.allclose(np.diff(t), PERIOD, atol=1e-8, rtol=0)
+                or not np.array_equal(data["state_before_native"][1:], data["state_after_native"][:-1])
+                or not np.array_equal(actions[:, 0], data["actions_commanded_si"])
+                or not np.allclose(actions.mean(axis=1), data["actions_mean_si"])):
+            raise ValueError("inconsistent state/action transitions")
+        index = np.searchsorted(times, t, side="right") - 1
+        for key, column in zip(("stage", "phase", "target_wheel"), zip(*labels)):
+            if index.min() < 0 or not np.array_equal(data[key], np.asarray(column, dtype="S")[index]):
+                raise ValueError("inconsistent FSM timeline: " + key)
+        if metadata["full_quality_pass"]:
+            for stage in ("front", "rear"):
+                phases = [phase for group, phase, _ in labels if group == stage]
+                required = ["LIFTING", "CRAWL", "STOP", "LOWERING", "COMPLETE"]
+                if [phase for phase in phases if phase in required] != required:
+                    raise ValueError("incomplete successful episode: " + stage)
+        import hashlib
+        digest = hashlib.sha256()
+        for arr in (before, actions, data["state_after_native"]):
+            digest.update(arr.tobytes())
+        return digest.hexdigest()
