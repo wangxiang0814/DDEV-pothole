@@ -34,6 +34,7 @@ def main(argv=None):
     parser.add_argument('--dynamics-episode-id', type=str,
                         help='optional RAM-only dynamics upload from the selected expert worker')
     parser.add_argument('--lift-training-capture', action='store_true')
+    parser.add_argument('--engineering-profile', choices=('e1','slow','fast','compression'))
     args,extra = parser.parse_known_args(argv)
     if args.lift_training_capture and (args.strategy != 'wheel_lift' or args.lift_scene is None or
                                        args.dynamics_episode_id or args.demonstration_config):
@@ -79,6 +80,8 @@ def main(argv=None):
         if args.approach_distance_m is not None or '--adaptive-speed' not in extra:
             command+=['--approach-distance-m',str(distance_m)]
         command+=extra
+        if args.engineering_profile:
+            command.extend(('--engineering-profile', args.engineering_profile))
         if args.demonstration_config:
             command+=['--demonstration-config',str(args.demonstration_config.resolve())]
         if args.dynamics_episode_id:
@@ -148,6 +151,8 @@ def main(argv=None):
         command += ['--demonstration-config', str(args.demonstration_config.resolve())]
     if args.lift_training_capture:
         command.append('--lift-training-capture')
+    if args.engineering_profile:
+        command.extend(('--engineering-profile', args.engineering_profile))
     record = {'strategy_id': args.strategy, 'case_id': args.case, 'run_id': run_id,
               'output': str(proposed), 'argv': command, 'manifest_sha256': sha256_file(path),
               'effective_options': {**manifest['common'], **manifest['cases'][args.case]['options']},

@@ -172,7 +172,12 @@ def main(argv=None) -> None:
                         help='run a centered I_I development trial without legacy support QP gains')
     parser.add_argument('--lift-training-capture', action='store_true',
                         help='record physical, solver-aligned 50 Hz training data locally')
+    parser.add_argument('--engineering-profile')
     args = parser.parse_args(argv)
+    if args.centered_payload_trial and not args.engineering_profile:
+        args.engineering_profile = 'e1'
+    if args.engineering_profile and not args.centered_payload_trial:
+        parser.error('engineering requires centered payload')
     if args.lift_training_capture and (args.lift_scene is None or args.dynamics_episode_id or
                                        args.demonstration_config):
         parser.error('50 Hz capture requires --lift-scene and its own recording mode')
@@ -515,6 +520,10 @@ def main(argv=None) -> None:
                                    (-0.01285822, 0.00727501, -0.02852618)),
             support_feedback_limit_n=950., calibrated_support_ridge=.08,
             calibrated_support_leak_s=11.)
+        # Bring the roll relief in earlier for high axle extension. The
+        # measured peak occurs as rear crawl transitions to braking, before
+        # the delayed force loop can fully build its correction.
+        extension = float(np.clip((gain_depth-.30)/.04, 0., 1.)) if args.engineering_profile else 0.
         rear_config = replace(
             rear_config, lip_retraction_n=float(np.interp(gain_depth, knots, (0., 9500., 18700.))),
             lip_support_n=float(np.interp(gain_depth, knots, (0., 0., 8410.))),
@@ -523,8 +532,8 @@ def main(argv=None) -> None:
             calibrated_crawl_delta_n=(-40., -39., -24., -170.),
             calibrated_brake_delta_n=(148., -560., 175., -1390.),
             calibrated_rebound_relief_mm=-141.,
-            calibrated_rebound_gain_n_mm=125., calibrated_rebound_max_n=1350.,
-            calibrated_roll_relief_deg=8.65,
+            calibrated_rebound_gain_n_mm=125., calibrated_rebound_max_n=1350. + 550.*extension,
+            calibrated_roll_relief_deg=8.65 - .45*extension,
             calibrated_roll_relief_n_deg=1150., calibrated_roll_swing_ratio=.12,
             calibrated_launch_fl_trim_n=75.,
             # Greater axle extension reduces the rear wheel's available run-up.
@@ -694,6 +703,9 @@ def main(argv=None) -> None:
     if args.centered_payload_trial:
         from ddevsim.vehicle_profiles.mf52 import configure_dynamic_plant, verify_dynamic_plant
         plant_record = configure_dynamic_plant(model, import_names)
+    if args.engineering_profile:
+        from ddevsim.vehicle_profiles.engineering import Engineering
+        command = Engineering(command, export_names, model, args.engineering_profile)
     native = run_stepwise(model / "simfile.sim", command,
                           None if dynamics else output / "native_5ms.csv",
                           import_names, export_names, log_decimation=10,
@@ -715,6 +727,8 @@ def main(argv=None) -> None:
                               rear_config.post_complete_observe_s))))
     if plant_record is not None:
         plant_record = verify_dynamic_plant(model, plant_record)
+        if args.engineering_profile:
+            plant_record['engineering'] = command.finish()
         centered_provenance.update(model_sha256=plant_record["par_sha256"],
                                    vehicle_sha256=vehicle_identity(path))
     front_rows = trial.front_truth.rows if trial else controller.front.rows
@@ -791,6 +805,11 @@ def main(argv=None) -> None:
     if centered_provenance is not None:
         result['vehicle_profile'] = centered_provenance
         result['dynamic_plant'] = plant_record
+        if args.engineering_profile:
+            result['engineering'] = plant_record['engineering']
+            result['criteria']['engineering'] = result['engineering']['passed']
+            if not result['engineering']['passed']:
+                result['status'] = 'FAIL'
     if allocation is not None:
         result['support_allocation'] = {**allocation.summary(), 'config': asdict(allocation.config),
                                          'provenance': allocation_provenance}

@@ -16,7 +16,7 @@ from ddevsim.runtime.run_workspace import run_output_path, sha256_file, validate
 from ddevsim.strategies.shallow_press.aligned_capture import CHANNELS_SHA256, VEHICLE_SHA256, channels_digest
 
 
-DEFAULT_REMOTE = "/home/ps/wangxiang/ddev-dynamics/datasets/raw/shallow_press_mf52_50hz"
+DEFAULT_REMOTE = "/home/ps/wangxiang/ddev-dynamics/datasets/raw/shallow_press_mf52_e1_50hz"
 
 
 def read(path):
@@ -124,12 +124,17 @@ def collect_one(job, previous, identity, args, batch):
             aligned.get("tire_model") != identity["tire_model"] or
             aligned.get("tire_sha256") != identity["tire_sha256"] or
             aligned.get("plant_recipe_sha256") != identity["plant_recipe_sha256"] or
-            aligned.get("same_dynamics_as_wheel_lift") is not False or
+            aligned.get("same_dynamics_as_wheel_lift") is not True or
+            aligned.get("engineering", {}).get("profile") != "e1" or
+            aligned["engineering"] != result.get("engineering") or
+            not aligned["engineering"].get("passed") or
             channels_digest(metadata["channels"]) != CHANNELS_SHA256 or
             metadata["full_quality_pass"] != result["expert_training"]["eligible"]):
         raise ValueError(f"incomplete or mismatched aligned capture in {output}")
     # A complete capture is retained even when it fails imitation screening.
     # Match the lift receiver's metadata keys; tire identity stays in provenance.
+    from ddevsim.dynamics_data.engineering_audit import validate_actuation
+    entry["actuator_sha256"] = validate_actuation(output, aligned["engineering"])
     metadata.pop("aligned_training")
     provenance = dict(
         code=manifest["code"],
@@ -262,7 +267,7 @@ def main():
     parser.add_argument("--local-only", action="store_true", help="collect without uploading")
     parser.add_argument("--sync-only", action="store_true", help="upload completed local captures without starting solvers")
     parser.add_argument("--ssh-host", default=os.getenv("DDEV_DYNAMICS_SSH_HOST", "ddev-pi"))
-    parser.add_argument("--remote-dir", default=os.getenv("DDEV_SHALLOW_REMOTE_DIR", DEFAULT_REMOTE))
+    parser.add_argument("--remote-dir", default=os.getenv("DDEV_SHALLOW_E1_REMOTE_DIR", DEFAULT_REMOTE))
     parser.add_argument("--remote-python", default=os.getenv("DDEV_LIFT_REMOTE_PYTHON", "python3"))
     args = parser.parse_args()
     if args.workers < 1 or (args.limit is not None and args.limit < 1):

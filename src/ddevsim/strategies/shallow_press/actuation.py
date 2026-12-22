@@ -22,6 +22,7 @@ def _clip(value,lower,upper):
 
 class CrawlActuation:
     def __init__(self,config):
+        self.edge_damping = False
         self.config=config;self.command=np.zeros(9);self.motor_target=np.zeros(4)
         self.next_motor=0.;self.motor_ticks=0
         self.contact=np.zeros(4,bool);self.contact_since=np.full(4,np.nan)
@@ -120,6 +121,15 @@ class CrawlActuation:
                         desired = _clip(paired+correction,-capacity,capacity)
                     else:
                         desired = slip_limited_torque(target[:4], capacity, slip, .25)
+                        if self.edge_damping and scene['depth_m'] > .02:
+                            # Lead the delayed wheel response around both edges.
+                            station = np.array([feedback['X_'+n] for n in w])
+                            distance = station - scene['start_station_m']
+                            edge = np.minimum(abs(distance), abs(distance-scene['length_m']))
+                            near = _clip((.34-edge)/.16, 0., 1.)
+                            preview = slip + .018*self.slip_acceleration
+                            trim = _clip(-80.*preview, -32., 32.) * near
+                            desired = _clip(desired+trim, -capacity, capacity)
                 else:
                     if c.fixed_reference and event_context is not None:
                         held_speed = event_context.get('body_speed_at_outer_tick_m_s')
@@ -168,6 +178,15 @@ class CrawlActuation:
                     c.motor_period_s,damper_force=damper_force)
         if stale:self.motor_target[:]=0
         if self.load_loop is not None and not stale:
+            if self.edge_damping and scene['depth_m'] > .02 and not (event_context or {}).get('flat_exit_latched'):
+                # Reduce the climb impact using measured hub station, not elapsed time.
+                stations = np.array([feedback['X_'+n] for n in ('L1','R1','L2','R2')])
+                track = np.array([feedback['Y_'+n] for n in ('L1','R1','L2','R2')])
+                covered = abs(track-scene['center_y_m']) < scene['width_m']/2
+                lead = max(0., feedback['Vx'])*.095
+                remaining = scene['start_station_m']+scene['length_m']-stations
+                pulse = _clip(1.-abs(remaining-.05-lead)/.13,0.,1.)
+                target[4:8] -= min(2400., 50000.*(scene['depth_m']-.02))*pulse*covered
             target[4:8]=_clip(target[4:8]+self.load_correction,-c.force_working_limit_n,c.force_working_limit_n)
         desired=_clip(np.concatenate((self.motor_target,target[4:])), -self.cap,self.cap)
         self.command=_clip(self.command+_clip(desired-self.command,-self.rate*dt,self.rate*dt),-self.cap,self.cap)

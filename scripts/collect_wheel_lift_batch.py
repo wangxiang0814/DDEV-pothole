@@ -134,8 +134,8 @@ def main():
     parser.add_argument("--compact-logs", action="store_true",
                         help="use Windows NTFS compression on completed CSV logs, without changing their format")
     parser.add_argument("--ssh-host", default=os.getenv("DDEV_DYNAMICS_SSH_HOST", "ddev-pi"))
-    parser.add_argument("--remote-dir", default=os.getenv("DDEV_LIFT_MF52_REMOTE_DIR",
-                        "/home/ps/wangxiang/ddev-dynamics/datasets/raw/wheel_lift_50hz_mf52_zero_v2"))
+    parser.add_argument("--remote-dir", default=os.getenv("DDEV_LIFT_E1_REMOTE_DIR",
+                        "/home/ps/wangxiang/ddev-dynamics/datasets/raw/wheel_lift_50hz_mf52_e1"))
     parser.add_argument("--remote-python", default=os.getenv("DDEV_LIFT_REMOTE_PYTHON", "python3"))
     args = parser.parse_args()
     if not args.local_only and args.remote_dir.rstrip("/").endswith("/wheel_lift_50hz"):
@@ -202,6 +202,11 @@ def collect(args, jobs, identity, legacy_source, batch):
             trajectory = validate_release_capture(data, metadata)
             entry.update(samples=metadata["samples"], local=str(output), imitation_trainable=False)
             plant = metadata["dynamic_plant"]
+            eng = plant.get("engineering", {})
+            if eng.get("profile") != "e1" or not eng.get("passed") or eng != result.get("engineering"):
+                raise ValueError("capture lacks verified E1 actuation")
+            from ddevsim.dynamics_data.engineering_audit import validate_actuation
+            entry["actuator_sha256"] = validate_actuation(output, eng)
             for asset, key in (("run_all.par", "par_sha256"), ("tire_comparison.tir", "tire_sha256")):
                 if sha256_file(output / "model" / asset) != plant[key]:
                     raise ValueError("plant provenance mismatch: " + asset)
