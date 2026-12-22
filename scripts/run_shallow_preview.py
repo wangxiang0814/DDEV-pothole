@@ -16,6 +16,7 @@ from ddevsim.runtime.run_workspace import claim_run,sha256_file,write_run_manife
 from ddevsim.scenarios.pit import load_case
 from ddevsim.scenarios.approach import DEFAULT_INITIAL_DISTANCE_M, DRY_ROAD_FRICTION
 from ddevsim.scenarios.builder import prepare_case
+from ddevsim.vehicle_profiles.tuned_ii import DEFAULT_PROFILE, CENTERED_PAYLOAD_PROFILE
 from ddevsim.strategies.shallow_press.config import ShallowPressConfig
 from ddevsim.strategies.shallow_press.controller import ShallowPressStrategy
 from ddevsim.strategies.shallow_press.native import NativePreviewBridge,release_constant_brake,contact_patch_comparison,low_speed_comparison
@@ -36,8 +37,14 @@ def freeze_run_inputs(run,manifest):
         same_vehicle_as_parent=comparison is None,comparison=comparison,
         recipe_sha256=hashlib.sha256(json.dumps(recipe,sort_keys=True).encode('utf-8')).hexdigest())
     manifest['plant']=plant
+    if 'aligned_training' in manifest:
+        manifest['aligned_training']['plant_recipe_sha256'] = plant['recipe_sha256']
+        if comparison is not None:
+            manifest['aligned_training']['tire_sha256'] = comparison['tire_sha256']
     provenance={k:manifest[k] for k in ('plant','generated_assets','source_sha256','effective_config','diagnostic_options')}
     if 'capability' in manifest:provenance['capability']=manifest['capability']
+    if 'aligned_training' in manifest:
+        provenance['aligned_training'] = manifest['aligned_training']
     with (run/'input_provenance.json').open('x',encoding='utf-8') as stream:
         json.dump(provenance,stream,ensure_ascii=False,indent=2)
     manifest['input_provenance_sha256']=sha256_file(run/'input_provenance.json')
@@ -46,7 +53,7 @@ def freeze_run_inputs(run,manifest):
 
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--case',required=True,choices=['right_track','wide'])
+    p.add_argument('--case',required=True,choices=['right_track','left_track','wide'])
     p.add_argument('--depth-m',required=True,type=float)
     p.add_argument('--run-id',required=True)
     p.add_argument('--speed-kph',type=float)
@@ -55,6 +62,7 @@ def main(argv=None):
                    help='choose one target speed and adaptive suspension settings from pit geometry')
     p.add_argument('--length-m',type=float,default=.8)
     p.add_argument('--width-m',type=float)
+    p.add_argument('--center-y-m',type=float,help='explicit pit lateral centre for aligned sampling')
     p.add_argument('--approach-distance-m',type=float,
                    help='initial distance; fixed-speed runs size the approach automatically if omitted')
     p.add_argument('--friction',type=float,default=DRY_ROAD_FRICTION,choices=[DRY_ROAD_FRICTION])
@@ -83,8 +91,29 @@ def main(argv=None):
     p.add_argument('--demonstration-config',type=Path)
     p.add_argument('--dynamics-episode-id',type=str,
                    help='optional RAM-only dynamics upload through configured SSH')
+    p.add_argument('--aligned-training-capture', action='store_true',
+                   help='capture the 50 Hz wheel-lift schema on the centered vehicle; MF52 is the default')
+    p.add_argument('--aligned-speed-cap-kph', type=float,
+                   help='validated speed ceiling for an aligned sampling geometry')
     p.add_argument('--dry-run',action='store_true')
     a=p.parse_args(argv)
+    aligned = a.aligned_training_capture
+    if a.aligned_speed_cap_kph is not None and (
+            not aligned or not .6 <= a.aligned_speed_cap_kph <= 25.):
+        p.error('an aligned speed cap requires aligned capture and must be within 0.6–25 km/h')
+    if aligned:
+        if a.depth_m > (.06 if a.case == 'wide' else .08):
+            p.error('aligned shallow capture caps depth at 6 cm wide and 8 cm for one track')
+        if (not a.adaptive_speed or a.tire_model not in ('internal','mf52_research') or
+                a.mf52_operating_mode != 3114 or a.step_s != .0005 or
+                a.approach_distance_m not in range(10, 16) or
+                a.mode not in (None, 'full') or a.dynamics_episode_id or a.demonstration_config or
+                a.probe or a.coast_contact_probe or a.model_diagnostic or a.contact_length_m or
+                a.tyre_low_speed_m_s is not None or a.road_callback != 'none' or
+                a.diagnostic_torque_rate_nm_s is not None):
+            p.error('aligned capture needs adaptive full control, MF52 3114 or internal tires, 0.5 ms steps, and a 10–15 m integer start')
+    elif a.center_y_m is not None:
+        p.error('--center-y-m is for aligned sampling')
     if not 0<a.depth_m<=.20 or (a.duration_s is not None and not 20<=a.duration_s<=180):
         p.error('invalid research scene envelope')
     if ((a.delay_s is not None and not 0<=a.delay_s<=.08) or not 0<=a.motor_delay_s<=.08
@@ -101,22 +130,44 @@ def main(argv=None):
         from ddevsim.demonstration.cameras import load_config
         capture=load_config(a.demonstration_config)
     if a.adaptive_speed and a.config is None:
-        a.config=ROOT/'configs/shallow_press/adaptive_speed_expert_20261126.json'
+        a.config=ROOT/'configs/shallow_press/adaptive_traction_priority.json'
     config=json.loads(a.config.read_text(encoding='utf-8')) if a.config else {}
     if a.adaptive_speed:
         config['policy']='adaptive_speed'
+    priority = config.get('traction_priority', False)
+    profile = CENTERED_PAYLOAD_PROFILE if aligned or priority else DEFAULT_PROFILE
+    if priority:
+        if a.depth_m > (.06 if a.case == 'wide' else .08):
+            p.error('traction-priority study caps depth at 6 cm wide and 8 cm for one track')
+        if a.approach_distance_m is None:
+            a.approach_distance_m = 10.
+        if a.approach_distance_m not in range(10, 16):
+            p.error('traction-priority starts must match the 10 to 15 m integer wheel-lift range')
+    if config.get('flat_exit_brake') and (a.probe or a.coast_contact_probe or a.dynamics_episode_id or a.demonstration_config):
+        p.error('flat-exit brake runs use the native diagnostic action layout')
     if a.delay_s is None:
         a.delay_s=.04 if config.get('policy')=='adaptive_speed' else 0.
     template=ROOT/('scenarios/shallow_press/'+a.case+'.json')
-    width=a.width_m if a.width_m is not None else (.9 if a.case=='right_track' else 1.8)
-    dimensions=dict(depth_m=a.depth_m,length_m=a.length_m,width_m=width)
+    width=a.width_m if a.width_m is not None else (1.8 if a.case=='wide' else .9)
+    dimensions=dict(depth_m=a.depth_m,length_m=a.length_m,width_m=width,center_y_m=a.center_y_m,profile=profile)
     if config.get('policy')=='adaptive_speed':
         if a.speed_kph is not None or a.crossing_kph is not None:
             p.error('adaptive speed selects its own reference; remove speed overrides')
         from ddevsim.strategies.shallow_press.adaptive_speed import configure_adaptive
-        geometry=load_case(template,**dimensions).geometry
         try:
-            config,a.speed_selection=configure_adaptive(a.case,asdict(geometry),config,config.pop('adaptive',{}))
+            geometry=load_case(template,**dimensions).geometry
+            tuning = config.pop('adaptive', {})
+            if aligned or priority:
+                from ddevsim.strategies.shallow_press.aligned_capture import approach_speed_cap
+                cap = tuning.get('speed_cap_kph', 25.)
+                if not .6 <= cap <= 25.:
+                    raise ValueError('adaptive speed cap exceeds the research range')
+                if a.aligned_speed_cap_kph is not None:
+                    cap = min(cap, a.aligned_speed_cap_kph)
+                tuning['speed_cap_kph'] = approach_speed_cap(config, a.approach_distance_m, cap)
+            config,a.speed_selection=configure_adaptive(a.case,asdict(geometry),config,tuning)
+            if aligned or priority:
+                a.speed_selection['approach_speed_cap_kph'] = tuning['speed_cap_kph']
         except (ValueError,TypeError) as exc:
             p.error(str(exc))
     if config.get('policy') == 'fixed_speed' and a.speed_kph is not None and a.crossing_kph is None:
@@ -144,9 +195,16 @@ def main(argv=None):
     if a.dry_run:
         prepared=dict(strategy='shallow_press',route='PREVIEW_FEEDFORWARD_FEEDBACK',config=asdict(config),
             scene=asdict(case.geometry),tire_model=a.tire_model,road_callback=a.road_callback,
-            body_feedback_delay_s=a.delay_s,motor_feedback_delay_s=a.motor_delay_s)
+            body_feedback_delay_s=a.delay_s,motor_feedback_delay_s=a.motor_delay_s,
+            vehicle_profile=profile.profile_id)
         if config.policy=='adaptive_speed':
             prepared['speed_selection']=a.speed_selection
+        if config.flat_exit_brake:
+            prepared['auxiliary_native_brake'] = True
+        if aligned:
+            prepared.update(aligned_training_capture=not config.flat_exit_brake, vehicle_profile=profile.profile_id,
+                            wheel_sequence=case.wheel_sequence,
+                            static_reference='settled_1s_median_per_corner')
         print(json.dumps(prepared))
         return 0
     if a.claimed_output:
@@ -166,7 +224,9 @@ def main(argv=None):
 
 
 def execute_run(a,config,case,run,capture):
-    manifest=prepare_case(case,run)
+    aligned = getattr(a, 'aligned_training_capture', False)
+    profile = CENTERED_PAYLOAD_PROFILE if aligned or config.traction_priority else DEFAULT_PROFILE
+    manifest=prepare_case(case,run,profile)
     if not a.probe:
         model=run/'model/run_all.par'
         model.write_text(release_constant_brake(model.read_text(encoding='utf-8')),encoding='utf-8')
@@ -174,6 +234,16 @@ def execute_run(a,config,case,run,capture):
         if vehicle_identity(model)!=manifest['vehicle']['vehicle_sha256']:
             raise ValueError('brake release unexpectedly changed vehicle hardware identity')
         manifest['procedure_brake_release_mpa']=0.
+    aligned_capture = None
+    if aligned:
+        from ddevsim.strategies.shallow_press.aligned_capture import AlignedCapture, CHANNELS_SHA256, VEHICLE_SHA256
+        # Validate the untouched parent before installing the distinct tire plant.
+        aligned_capture = AlignedCapture(run/'model', manifest, case)
+        manifest['aligned_training'] = dict(
+            channels_sha256=CHANNELS_SHA256, base_vehicle_dynamics_sha256=VEHICLE_SHA256,
+            tire_model=a.tire_model, same_dynamics_as_wheel_lift=a.tire_model=='internal')
+        if a.tire_model=='internal':
+            manifest['aligned_training']['vehicle_dynamics_sha256'] = VEHICLE_SHA256
     if a.tire_model in ('mf52_compare','mf52_research'):
         from ddevsim.strategies.shallow_press.tire_comparison import make_mf52_tir,install_mf52_comparison,research_baseline_metadata,operating_mode_metadata
         model=run/'model/run_all.par';source=model.read_text(encoding='utf-8')
@@ -209,7 +279,13 @@ def execute_run(a,config,case,run,capture):
             callback_contract='VS_STI_GET_ROAD_CONTACT_EXT_FUNC_Y_X_ID_Z_DY_DX_MUY_MUX',
             isotropic_friction_only=True,physical_road_geometry_changed=False)
         manifest['comparison_vehicle']=record
-    # Additional telemetry changes no physical vehicle parameter or input port.
+    if config.flat_exit_brake:
+        from ddevsim.strategies.shallow_press.native import install_flat_exit_brakes
+        manifest['import_names'] = install_flat_exit_brakes(run/'model', manifest['import_names'])
+        manifest['auxiliary_native_brake'] = dict(active=True, pressure_unit='MPa',
+                                                  legacy_training_compatible=False)
+    capture_training = aligned_capture if not config.flat_exit_brake else None
+    # Additional telemetry changes no physical vehicle parameter.
     model=run/'model/run_all.par'; text=model.read_text(encoding='utf-8')
     extra=[root+w for root in ('My_Bk_','My_WC_') for w in ('L1','R1','L2','R2')]
     text=text.replace('\nEND\n','\n'+''.join('EXPORT '+n+'\n' for n in extra)+'END\n')
@@ -245,6 +321,9 @@ def execute_run(a,config,case,run,capture):
         sources.append(ROOT/'src/ddevsim/strategies/shallow_press/fixed_speed.py')
     if config.policy=='adaptive_speed':
         sources.append(ROOT/'src/ddevsim/strategies/shallow_press/adaptive_speed.py')
+    if aligned:
+        sources += [ROOT/'src/ddevsim'/n for n in ('strategies/shallow_press/aligned_capture.py',
+                    'dynamics_data/lift_training.py')]
     sources += [ROOT/'src/ddevsim'/n for n in ('units.py','cosim.py','chassis_contact.py')]
     sources += [ROOT/'src/ddevsim'/n for n in ('solver_api.py','pothole_case.py','vehicle_case.py','visual_mesh.py',
         'scenarios/pit.py','scenarios/builder.py','scenarios/parameters.py','vehicle_profiles/tuned_ii.py',
@@ -282,7 +361,10 @@ def execute_run(a,config,case,run,capture):
             if coast_started[0] is None and front>case.geometry.start_station_m-.5:
                 coast_started[0]=t
             if coast_started[0] is not None:return (0.,)*9
-        return bridge(t,exports)
+        action = bridge(t,exports)
+        if capture_training is not None:
+            capture_training.update_label(strategy)
+        return action
     dynamics=None
     if a.dynamics_episode_id:
         from ddevsim.dynamics_data.expert_capture import ExpertCapture
@@ -293,14 +375,20 @@ def execute_run(a,config,case,run,capture):
         native=run_stepwise(run/'model/simfile.sim',probe if a.probe else command,
             None if dynamics else run/'native_1ms.csv',
             manifest['import_names'],manifest['export_names'],log_decimation=round(.001/a.step_s),
-            transition_sink=dynamics.on_transition if dynamics else None,
+            transition_sink=(capture_training.on_transition if capture_training else
+                             dynamics.on_transition if dynamics else None),
+            transition_every_step=capture_training is not None,
             log_sink=dynamics.on_log if dynamics else None,
             demonstration_dir=(run/'demonstration') if capture and capture['enabled'] else None)
         if native['error_message'] or not native['reached_configured_stop']:raise RuntimeError(str(native))
         if a.probe: result=dict(status='PROBE_ONLY',simulation_pass=False,acceptance_pass=False)
         else:
             values=dynamics.structured_log() if dynamics else read_native_log(run/'native_1ms.csv')
-            if config.fixed_reference:
+            if config.traction_priority:
+                from ddevsim.strategies.shallow_press.event_assessment import assess_traction_priority
+                result = assess_traction_priority(values, asdict(case.geometry), strategy.summary(),
+                                                   config, strategy.records, case_id=a.case)
+            elif config.fixed_reference:
                 from ddevsim.strategies.shallow_press.event_assessment import assess_fixed_speed
                 result = assess_fixed_speed(values, asdict(case.geometry), strategy.summary(),
                                             config, strategy.records, case_id=a.case)
@@ -334,8 +422,20 @@ def execute_run(a,config,case,run,capture):
         if config.policy=='adaptive_speed':
             from ddevsim.strategies.shallow_press.adaptive_speed import training_candidate
             result['speed_selection']=a.speed_selection
-            result['expert_training']=training_candidate(result)
+            result['expert_training']=training_candidate(result, aligned_plant=aligned_capture is not None)
+            if config.flat_exit_brake:
+                result['expert_training']['eligible'] = False
+                result['expert_training']['checks']['legacy_action_layout'] = False
+                result['auxiliary_native_brake'] = manifest['auxiliary_native_brake']
             manifest['expert_training']=result['expert_training']
+        if aligned_capture is not None:
+            result['aligned_training'] = manifest['aligned_training']
+            result['centered_static_reference'] = strategy.summary().get('centered_static_reference')
+            if capture_training is not None:
+                result['training_capture'] = capture_training.write(run, result)
+                manifest['training_capture'] = result['training_capture']
+                manifest['training_npz_sha256'] = sha256_file(run/'training.npz')
+                manifest['training_json_sha256'] = sha256_file(run/'training.json')
         if dynamics is not None and (config.policy!='adaptive_speed' or result['expert_training']['eligible']):
             result['dynamics_episode']=dynamics.send(a.dynamics_episode_id,
                 scenario_id='S1_shallow_press',scenario_parameters=asdict(case.geometry),

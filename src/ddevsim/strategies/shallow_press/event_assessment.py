@@ -157,3 +157,68 @@ def assess_fixed_speed(values, scene, summary, config, diagnostics, *, case_id):
                   task_version='fixed_speed_v1', assessment_revision='fixed_speed_reference_v1',
                   scope='FIXED_TARGET_SPEED_PARAMETERIZED_SCREEN')
     return result
+
+
+def assess_traction_priority(values, scene, summary, config, diagnostics, *, case_id):
+    """Keep physical gates and verify straight recovery separately from the pit."""
+    from .adaptive_speed import PRIORITY_TASK, RECOVERY_DISTANCE_M
+
+    result = assess(values, scene, summary, config.settle_s, config.crossing_kph)
+    events, metrics = event_checks(values, scene, summary, config, diagnostics,
+                                   case_id=case_id, task_version=PRIORITY_TASK)
+    criteria = result['criteria']
+    criteria.pop('speed_tracking')
+    criteria.update({key: events[key] for key in (
+        'event_diagnostics_complete', 'phase_completion', 'event_scene_coverage', 'finite_progress')})
+    rear = np.minimum(values['exp_X_L2'], values['exp_X_R2'])
+    clear = scene['start_station_m']+scene['length_m']+config.event.radius_m
+    valid_runout = np.flatnonzero(rear >= clear + RECOVERY_DISTANCE_M)
+    criteria['straight_runout_completed'] = bool(valid_runout.size and rear[-1] >= clear + RECOVERY_DISTANCE_M - .05)
+    final_phase = summary.get('phase')
+    criteria['stationary_terminal_state'] = (final_phase == 'COMPLETE' and criteria['stop_hold'])
+    # Attribute slip by measured axle position, independently of controller phase.
+    read = lambda name: np.asarray(values['exp_'+name])*si_factor(name)
+    loaded = np.column_stack([(read('Fz_'+w)>300) & (read('CmpT_'+w+'i')>.0001) for w in WHEELS])
+    slip = np.column_stack([read('AVy_'+w)*read('RRE_'+w+'i') - read('Vx') +
+                            read('AVz')*(read('Y_'+w)-read('Yo')) for w in WHEELS])
+    t = values['time_s']
+    front = np.maximum(values['exp_X_L1'], values['exp_X_R1'])
+    moving_in_pit = (front >= scene['start_station_m']-config.event.radius_m) & (rear < clear)
+    flat = rear >= clear
+    flat_brake = rear >= clear+RECOVERY_DISTANCE_M
+    for key, window in (('pit',moving_in_pit),('runout',flat & ~flat_brake),('post_runout',flat_brake)):
+        selected = loaded & (window & (t>=config.settle_s))[:, None]
+        result['metrics'][key+'_loaded_slip_peak_m_s'] = float(np.max(abs(slip[selected]))) if selected.any() else None
+    result['metrics'].update(event_raw_crossings=metrics['event_raw_crossings'],
+                             event_longest_uncommanded_stall_s=metrics['event_longest_uncommanded_stall_s'],
+                             final_rear_runout_m=float(rear[-1]-clear))
+    positions = np.flatnonzero(flat & (t>=config.settle_s))
+    if positions.size:
+        after_clear = t >= t[positions[0]]
+        settled_flat = t >= t[positions[0]] + .30
+        speed = read('Vx')
+        static = (t>1.) & (t<config.settle_s)
+        yaw = np.rad2deg(read('Yaw') - np.median(read('Yaw')[static]))
+        yaw_rate = np.rad2deg(read('AVz'))
+        reverse_distance = float(np.trapz(np.maximum(-speed[after_clear],0.), t[after_clear]))
+        minimum_speed = float(speed[after_clear].min())
+        yaw_peak = float(np.max(abs(yaw[after_clear])))
+        yaw_rate_p95 = float(np.percentile(abs(yaw_rate[settled_flat]),95)) if settled_flat.any() else None
+        result['metrics'].update(flat_min_speed_m_s=minimum_speed, flat_reverse_distance_m=reverse_distance,
+                                 flat_yaw_peak_deg=yaw_peak, flat_yaw_rate_p95_deg_s=yaw_rate_p95)
+    else:
+        minimum_speed = -float('inf')
+        reverse_distance = yaw_peak = float('inf')
+        yaw_rate_p95 = None
+    criteria['forward_after_exit'] = minimum_speed >= -.02 and reverse_distance <= .01
+    criteria['flat_heading_stable'] = yaw_peak <= 3. and yaw_rate_p95 is not None and yaw_rate_p95 <= 8.
+    flat_states = [r['phase'] for r in diagnostics if r.get('event',{}).get('flat_exit_latched')]
+    phase_order = {'RUNOUT': 0, 'STOPPING': 1, 'COMPLETE': 2}
+    sequence = [phase_order.get(phase, -1) for phase in flat_states]
+    criteria['flat_phase_monotonic'] = bool(sequence and sequence[0] == 0 and
+                                           all(a <= b for a,b in zip(sequence,sequence[1:])))
+    passed = all(criteria.values())
+    result.update(status='SIMULATION_PASS' if passed else 'FAIL', simulation_pass=passed,
+                  task_version=PRIORITY_TASK, assessment_revision='traction_with_flat_runout_v2',
+                  scope='TRACTION_PRIORITY_PARAMETERIZED_SCREEN')
+    return result

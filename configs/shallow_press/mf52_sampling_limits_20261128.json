@@ -1,0 +1,26 @@
+{
+  "single_max_depth_cm": 8,
+  "wide_max_depth_cm": 6,
+  "tire_model": "mf52_research",
+  "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+  "plant_recipe_sha256": "f632c0e4e9cc21c251b7bec7046252d3affa6cf2e25affc666e15a30ae648ea9",
+  "speed_caps_kph": {
+    "single": {
+      "2": 6.622
+    }
+  },
+  "passing_runs": {
+    "single": [
+      "right_track/centered_mf52_adopt_rt02",
+      "left_track/centered_mf52_adopt_lt02"
+    ],
+    "wide": [
+      "wide/centered_mf52_adopt_w01_a15"
+    ]
+  },
+  "scope": "SURROGATE_SAMPLING",
+  "passed_anchor_depth_cm": {
+    "single": 2,
+    "wide": 1
+  }
+}

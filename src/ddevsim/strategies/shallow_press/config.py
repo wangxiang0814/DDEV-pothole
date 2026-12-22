@@ -9,6 +9,8 @@ from .event_config import EventCrawlConfig
 @dataclass(frozen=True)
 class ShallowPressConfig:
     policy: str='legacy'
+    traction_priority: bool = False
+    flat_exit_brake: bool = False
     event: EventCrawlConfig=field(default_factory=EventCrawlConfig)
     control_period_s: float = .02
     cruise_kph: float = 2.
@@ -57,6 +59,12 @@ class ShallowPressConfig:
             value=getattr(self,item.name)
             if item.name=='policy':
                 if value not in ('legacy','event_crawl','fixed_speed','adaptive_speed'):raise ValueError('invalid shallow policy')
+            elif item.name=='traction_priority':
+                if not isinstance(value,bool) or (value and self.policy!='adaptive_speed'):
+                    raise ValueError('traction priority requires the adaptive policy')
+            elif item.name=='flat_exit_brake':
+                if not isinstance(value,bool) or (value and not self.traction_priority):
+                    raise ValueError('flat exit braking requires traction priority')
             elif item.name=='event':
                 if not isinstance(value,EventCrawlConfig):
                     if not isinstance(value,Mapping):raise ValueError('event settings must be a mapping')

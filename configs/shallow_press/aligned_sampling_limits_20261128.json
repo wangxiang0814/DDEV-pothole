@@ -1,0 +1,11 @@
+{
+  "single_max_depth_cm": 2,
+  "wide_max_depth_cm": 1,
+  "speed_caps_kph": {
+    "single": {"2": 6.622}
+  },
+  "passing_runs": {
+    "single": ["right_track/center_resume_rt02", "left_track/center_resume_lt02"],
+    "wide": ["wide/center1128_wide_d01_a10", "wide/center1128_wide_d01_a15"]
+  }
+}

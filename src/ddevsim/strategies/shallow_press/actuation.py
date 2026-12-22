@@ -7,7 +7,7 @@ import math
 import numpy as np
 from .fast_load import FastLoadFeedback
 from .contact_kinematics import WheelMotion
-from .traction import transfer_contact_torque
+from .traction import flat_road_torque, slip_limited_torque, transfer_contact_torque
 
 
 CONTACT_TRUST = {'PREPARE': .8, 'ENTRY': .5, 'UNLOADED': 0.,
@@ -88,33 +88,66 @@ class CrawlActuation:
                 # Slip correction must remain available during that ramp: a
                 # spinning wheel cannot wait120ms for braking to be restored.
                 # Total corrective torque still obeys load, amplitude and slew.
-                if c.fixed_reference and event_context is not None:
-                    held_speed = event_context.get('body_speed_at_outer_tick_m_s')
-                    if held_speed is not None:
-                        # Replace the held proportional error's delayed velocity
-                        # with the fresh one. The outer loop still owns the target
-                        # and integral, and contact/friction gates remain active.
-                        desired += float(_clip(c.speed_kp * (held_speed - feedback['Vx']), -150., 150.))
-                    if c.event.speed_accel_gain:
-                        speed=float(feedback['Vx'])
-                        if self.previous_body_speed is not None and 0.<elapsed<=2*c.motor_period_s:
-                            rate=float(_clip((speed-self.previous_body_speed)/elapsed,-8.,8.))
-                            self.body_acceleration += -math.expm1(-elapsed/.022)*(rate-self.body_acceleration)
+                priority = c.traction_priority and event_context is not None
+                phase = event_context.get('longitudinal_phase') if priority else None
+                if priority:
+                    capacity = limit * (.35+.65*restored)
+                    if not event_context.get('settled') or phase in ('SETTLE','LEVELING'):
+                        # Zero propulsion during settling still needs wheel
+                        # damping to remove the tire model's angular motion.
+                        desired = _clip(correction,-limit,limit)
+                    elif (phase == 'COMPLETE' or event_context.get('brake_released')):
+                        if c.flat_exit_brake:
+                            desired = np.zeros(4)
                         else:
-                            self.body_acceleration=0.
-                        self.previous_body_speed=speed
-                        reference_accel=event_context.get('reference_acceleration_m_s2',0.)
-                        depth=float(_clip((scene['depth_m']-.02)/.04,0.,1.))
-                        trim=float(_clip(c.event.speed_accel_gain*(reference_accel-self.body_acceleration),-180.,180.))
-                        desired+=depth*trim
-                nominal=_clip(desired,-limit*restored,limit*restored)
-                if c.event.state_torque_transfer and event_context is not None and event_context.get('phases'):
-                    phases=event_context['phases']
-                    stage_trust=np.array([CONTACT_TRUST.get(phase,1.) for phase in phases])
-                    gain=c.event.state_torque_transfer*float(_clip((scene['depth_m']-.015)/.025,0.,1.))
-                    trust=np.where(self.contact,1.-gain*(1.-stage_trust),0.)
-                    nominal=transfer_contact_torque(desired,limit*restored,trust)
-                desired=_clip(nominal+correction,-limit,limit)
+                            # Dissipate wheel motion at standstill. Positive
+                            # torque is possible only on a reversing wheel.
+                            desired = _clip(-c.motor_slip_gain*spin*radii, -capacity, capacity)
+                    elif phase == 'RECOVERY':
+                        desired = _clip(correction,-np.minimum(capacity,80.),np.minimum(capacity,80.))
+                    elif event_context.get('flat_exit_latched'):
+                        total = float(target[:4].sum())
+                        if phase == 'STOPPING':
+                            total = min(total,0.)
+                        paired = flat_road_torque(total, capacity, slip, .25)
+                        # Preserve wheel damping during braking and remove
+                        # any yaw moment from the damping while driving.
+                        if phase == 'RUNOUT':
+                            correction = _clip(correction,-60.,60.)
+                            side_delta = ((correction[0]+correction[2]) -
+                                          (correction[1]+correction[3]))/4.
+                            correction -= side_delta*np.array([1.,-1.,1.,-1.])
+                        desired = _clip(paired+correction,-capacity,capacity)
+                    else:
+                        desired = slip_limited_torque(target[:4], capacity, slip, .25)
+                else:
+                    if c.fixed_reference and event_context is not None:
+                        held_speed = event_context.get('body_speed_at_outer_tick_m_s')
+                        if held_speed is not None:
+                            # Replace the held proportional error's delayed velocity
+                            # with the fresh one. The outer loop still owns the target
+                            # and integral, and contact/friction gates remain active.
+                            desired += float(_clip(c.speed_kp * (held_speed - feedback['Vx']), -150., 150.))
+                        if c.event.speed_accel_gain:
+                            speed=float(feedback['Vx'])
+                            if self.previous_body_speed is not None and 0.<elapsed<=2*c.motor_period_s:
+                                rate=float(_clip((speed-self.previous_body_speed)/elapsed,-8.,8.))
+                                self.body_acceleration += -math.expm1(-elapsed/.022)*(rate-self.body_acceleration)
+                            else:
+                                self.body_acceleration=0.
+                            self.previous_body_speed=speed
+                            reference_accel=event_context.get('reference_acceleration_m_s2',0.)
+                            depth=float(_clip((scene['depth_m']-.02)/.04,0.,1.))
+                            trim=float(_clip(c.event.speed_accel_gain*(reference_accel-self.body_acceleration),-180.,180.))
+                            desired+=depth*trim
+                    nominal=_clip(desired,-limit*restored,limit*restored)
+                    if c.event.state_torque_transfer and event_context is not None and event_context.get('phases'):
+                        phases=event_context['phases']
+                        stage_trust=np.array([CONTACT_TRUST.get(phase,1.) for phase in phases])
+                        gain=c.event.state_torque_transfer*float(_clip((scene['depth_m']-.015)/.025,0.,1.))
+                        trust=np.where(self.contact,1.-gain*(1.-stage_trust),0.)
+                        nominal=transfer_contact_torque(desired,limit*restored,trust)
+                    desired=_clip(nominal+correction,-limit,limit)
                 if c.policy=='event_crawl' and event_context is not None:
                     phases=event_context.get('phases',[])
                     if len(phases)!=4:raise ValueError('event motor context requires four phases')
@@ -123,7 +156,11 @@ class CrawlActuation:
                     sync=_clip(-float(event_context.get('airborne_sync_gain',0))*slip,-sync_limit,sync_limit)
                     desired=np.where(air,sync,desired)
             self.motor_target=desired
-            if self.load_loop is not None and c.mode in ('full','suspension') and not stale:
+            flat_exit = (c.traction_priority and event_context is not None and
+                         event_context.get('flat_exit_latched'))
+            if flat_exit:
+                self.load_correction[:] = 0.
+            elif self.load_loop is not None and c.mode in ('full','suspension') and not stale:
                 w=('L1','R1','L2','R2')
                 get=lambda p:np.array([feedback[p+n] for n in w])
                 damper_force = get('Fd_') if c.event.edge_damper_compensation else None

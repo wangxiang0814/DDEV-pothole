@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 
+from .event_controller import EventCrawlStrategy
 from .fixed_speed import FixedSpeedStrategy
 
 
@@ -11,30 +12,45 @@ DEPTH_SPEED_KPH = {
     'right_track': ((0.,25.), (.02,25.), (.03,3.), (.04,3.), (.06,.975), (.08,.8), (.10,.65), (.14,.6)),
     'wide': ((0.,25.), (.01,25.), (.02,12.), (.03,3.), (.04,3.), (.05,1.4), (.06,.78), (.08,.6)),
 }
+PRIORITY_SPEED_KPH = {
+    'right_track': ((0.,25.), (.02,25.), (.03,5.), (.06,4.5), (.08,4.), (.14,2.)),
+    'wide': ((0.,25.), (.01,25.), (.02,12.), (.03,5.), (.06,4.), (.08,3.)),
+}
+PRIORITY_DEPTH_M = {'right_track': .08, 'wide': .06}
+RECOVERY_DISTANCE_M = 2.5
+PRIORITY_TASK = 'traction_priority_v2'
+
 DEPTH_STUDY_M = {'right_track': .14, 'wide': .06}
 REFERENCE_WIDTH_M = {'right_track': .9, 'wide': 1.8}
 
 
-def select_speed(case_id, scene, *, speed_cap_kph=25., deep_speed_scale=1.):
+def depth_factor(length, width, edge, reference_width):
+    return (max(1., .8/length)**.35 * max(1., .05/edge)**.5 *
+            max(1., width/reference_width)**.5)
+
+
+def select_speed(case_id, scene, *, speed_cap_kph=25., deep_speed_scale=1., traction_priority=False):
     """Apply a conservative geometry penalty to the nominal depth curves."""
     depth, length, width, edge = (float(scene[key]) for key in
                                  ('depth_m','length_m','width_m','edge_transition_m'))
-    if case_id not in DEPTH_SPEED_KPH or not all(math.isfinite(v) and v>0. for v in (depth,length,width,edge)):
+    curve_id = 'right_track' if case_id == 'left_track' else case_id
+    if curve_id not in DEPTH_SPEED_KPH or not all(math.isfinite(v) and v>0. for v in (depth,length,width,edge)):
         raise ValueError('positive geometry and a supported shallow pit are required')
     if not .6 <= speed_cap_kph <= 25. or not .4 <= deep_speed_scale <= 1.:
         raise ValueError('adaptive speed tuning exceeds the research range')
-    factor=(max(1., .8/length)**.35 * max(1., .05/edge)**.5 *
-            max(1., width/REFERENCE_WIDTH_M[case_id])**.5)
+    factor = depth_factor(length, width, edge, REFERENCE_WIDTH_M[curve_id])
     effective_depth=depth*factor
-    depths,speeds=zip(*DEPTH_SPEED_KPH[case_id])
+    curves = PRIORITY_SPEED_KPH if traction_priority else DEPTH_SPEED_KPH
+    tested_depth = PRIORITY_DEPTH_M if traction_priority else DEPTH_STUDY_M
+    depths,speeds=zip(*curves[curve_id])
     base=float(np.interp(effective_depth,depths,speeds))
     severity=float(np.clip((effective_depth-.035)/.025,0.,1.))
     target=float(np.clip(base*(1.-severity*(1.-deep_speed_scale)),.6,speed_cap_kph))
-    return dict(revision='geometry_depth_curves_v3',case_id=case_id,depth_m=depth,length_m=length,
+    return dict(revision=PRIORITY_TASK if traction_priority else 'geometry_depth_curves_v3',case_id=case_id,depth_m=depth,length_m=length,
                 width_m=width,edge_transition_m=edge,effective_depth_m=effective_depth,
                 speed_cap_kph=speed_cap_kph,nominal_target_kph=base,deep_speed_scale=deep_speed_scale,
                 target_kph=round(target,3),
-                inside_depth_study=effective_depth<=DEPTH_STUDY_M[case_id]+1e-9)
+                inside_depth_study=effective_depth<=tested_depth[curve_id]+1e-9)
 
 
 def configure_adaptive(case_id, scene, initial, tuning):
@@ -43,7 +59,8 @@ def configure_adaptive(case_id, scene, initial, tuning):
     mix=float(options.pop('suspension_mix',1.))
     if not 0.<=mix<=1.:
         raise ValueError('suspension mix must lie within 0..1')
-    selection=select_speed(case_id,scene,**options)
+    priority = initial.get('traction_priority', False)
+    selection=select_speed(case_id,scene,traction_priority=priority,**options)
     speed=selection['target_kph']
     config=dict(initial,cruise_kph=speed,crossing_kph=speed)
     event=dict(initial.get('event',{}))
@@ -73,18 +90,172 @@ def configure_adaptive(case_id, scene, initial, tuning):
     ):
         event[key]=event.get(key,default)+adjustment*delta
     config['fast_load_gain']=config.get('fast_load_gain',.50)+adjustment*.12
+    if priority:
+        # Do not unload a climbing tire or counteract the passive damper.
+        event.update(exit_load_reduction=0., edge_damper_compensation=0.,
+                     speed_accel_gain=0., descent_brake_gain=.25,
+                     exit_torque_redistribution=.45, state_torque_transfer=0.)
+        config['exit_relief_n'] = 0.
     config['event']=event
     selection.update(suspension_mix=mix,suspension_adaptation=adjustment)
     return config, selection
 
 
 class AdaptiveSpeedStrategy(FixedSpeedStrategy):
-    """Run with the geometry-selected reference latched until the final stop."""
+    """Choose approach speed from geometry and apply the selected traversal policy."""
 
     policy_name = 'adaptive_speed'
 
+    def reset(self, context):
+        super().reset(context)
+        self.flat_contact_since = None
+        self.flat_exit_latched = False
+        self.flat_yaw_rate = 0.
+        self.brake_released = False
+        self.brake_pressure_mpa = 0.
+        if self.config.traction_priority:
+            self.task_version = PRIORITY_TASK
+        else:
+            self.task_version = FixedSpeedStrategy.task_version
 
-def training_candidate(result):
+    def _rear_clear(self, stations, behind, end):
+        if not self.config.traction_priority:
+            return super()._rear_clear(stations, behind, end)
+        return (self.flat_exit_latched and bool(behind) and
+                min(stations[2:]) >= end + self.config.event.radius_m + RECOVERY_DISTANCE_M)
+
+    def _contact_recovered(self, time_s):
+        return self.flat_contact_since is not None and time_s - self.flat_contact_since >= .15
+
+    def _target_speed(self, target, x, xs, t, dt, finished):
+        if not self.config.traction_priority:
+            return super()._target_speed(target,x,xs,t,dt,finished)
+        end = self.scene['start_station_m'] + self.scene['length_m']
+        expected = np.asarray(self.wheel_state['expected'])
+        clear = (all(np.asarray(self.wheel_state['crossed'])[expected])
+                 and min(xs[2:]) >= end + self.config.event.radius_m)
+        if not self.flat_exit_latched:
+            if clear and all(self.wheel_state['contact']):
+                if self.flat_contact_since is None:
+                    self.flat_contact_since = t
+                self.flat_exit_latched = self._contact_recovered(t)
+            else:
+                self.flat_contact_since = None
+        if not (finished or self.stop_latched):
+            if self.flat_exit_latched:
+                self.phase = 'RUNOUT'
+            elif clear:
+                self.phase = 'RECOVERY'
+        reference = super()._target_speed(target,x,xs,t,dt,finished)
+        if self.stop_latched:
+            speed = x['Vx']
+            if self.config.flat_exit_brake:
+                # Hand over symmetrically before walking speed. Hold pressure
+                # once stopped, even if the measured speed subsequently drifts.
+                if speed <= .20:
+                    self.brake_released = True
+                # The physical brake remains below its hold pressure while
+                # moving. Increase clamping at the handover to resist rebound.
+                self.brake_pressure_mpa = (3.4 if self.brake_released else
+                    2.2*float(np.clip((.85-speed)/.65,0.,1.)))
+            elif speed <= .075:
+                self.brake_released = True
+        return reference
+
+    def _running_target(self, xs):
+        target = super()._running_target(xs)
+        if self.config.traction_priority and self.phase == 'RUNOUT':
+            # Keep the straight runout rolling above the transition into
+            # braking, without changing the selected speed at either pit edge.
+            target = max(target, 4./3.6)
+            self.ceiling = target
+        return target
+
+    def _steer(self, x, dt):
+        if not self.config.traction_priority or not (self.flat_exit_latched or self.phase == 'RECOVERY'):
+            return super()._steer(x,dt)
+        self.flat_yaw_rate += -np.expm1(-dt/.07)*(x['AVz']-self.flat_yaw_rate)
+        heading = x['Yaw']-self.origin['Yaw']
+        lateral = x['Yo']-self.origin['Yo']
+        low_speed = float(np.clip((x['Vx']-.08)/.30,0.,1.))
+        command = -6.1*lateral - 12.*heading - .75*self.flat_yaw_rate
+        return low_speed*float(np.clip(command,-.8,.8))
+
+    def _force_request(self, ff, feedback, x, j, load, dt):
+        request = super()._force_request(ff,feedback,x,j,load,dt)
+        if self.config.traction_priority and self.flat_exit_latched:
+            # Let the passive dampers settle the flat-road motion. The
+            # existing force slew limit removes any residual active force.
+            return np.zeros(4)
+        return request
+
+    def _speed_torque(self, speed, dt):
+        if not self.config.traction_priority or self.phase in ('APPROACH','LEVELING'):
+            return super()._speed_torque(speed,dt)
+        self.integral = 0.
+        if self.stop_latched:
+            # Release regeneration before standstill. On level ground the
+            # residual speed decays by rolling resistance after release.
+            if self.brake_released:
+                return 0.
+            regen = -750. * float(np.clip(speed - .06, 0., .45))
+            if self.config.flat_exit_brake:
+                regen *= float(np.clip((speed-.20)/.65,0.,1.))
+            return regen
+        if self.phase == 'RECOVERY':
+            return 0.
+        if self.phase == 'RUNOUT':
+            error = self.speed_reference - speed
+            return float(np.clip(400.*error + 28., -65., 200.))
+        progress = .72 * self.speed_reference
+        sag = max(progress-speed,0.)
+        overspeed = max(speed-1.32*self.speed_reference,0.)
+        return float(np.clip(45. + 630.*sag - 520.*overspeed,-250.,500.))
+
+    def _climb_assist_weight(self,speed):
+        if not self.config.traction_priority:
+            return super()._climb_assist_weight(speed)
+        if self.phase != 'CROSSING':
+            return 0.
+        # Wheel-lip resistance remains compensated when speed is within
+        # the acceptable band. Fade drive only at a substantial overspeed.
+        trim = (1.40*self.speed_reference-speed)/max(.35*self.speed_reference,.05)
+        return .85*float(np.clip(trim,0.,1.))
+
+    def _drive_request(self,total,grade_torque,x,dt):
+        if not self.config.traction_priority or self.phase in ('APPROACH','LEVELING'):
+            return super()._drive_request(total,grade_torque,x,dt)
+        if self.stop_latched or self.phase in ('RECOVERY','RUNOUT'):
+            self.event_record = {'drive_requested_nm': float(total)}
+            return total
+        request = EventCrawlStrategy._drive_request(self,total,grade_torque,x,dt)
+        yaw = abs(x['Yaw']-self.origin['Yaw'])
+        lateral = abs(x['Yo']-self.origin['Yo'])
+        authority = float(np.clip((.07-lateral)/.045,0.,1.) *
+                          np.clip((.13-yaw)/.08,0.,1.))
+        self.event_record['tracking_authority'] = authority
+        return min(request,0.) + authority * max(request,0.)
+
+    def _on_allocated(self,total,torques,dt):
+        if self.config.traction_priority and self.phase not in ('APPROACH','LEVELING'):
+            self.event_record.update(drive_total_request_nm=float(total),allocated_total_nm=float(torques.sum()))
+        else:
+            super()._on_allocated(total,torques,dt)
+
+    def step(self, observation):
+        command = super().step(observation)
+        if self.config.traction_priority and self.motor_context is not None:
+            self.motor_context.update(longitudinal_phase=self.phase,
+                                      settled=observation.time_s >= self.config.settle_s,
+                                      brake_released=self.brake_released,
+                                      flat_exit_latched=self.flat_exit_latched)
+        if self.config.traction_priority and self.records and self.records[-1]['time_s'] == observation.time_s:
+            self.records[-1]['event']['flat_exit_latched'] = self.flat_exit_latched
+            self.records[-1]['event']['brake_pressure_mpa'] = self.brake_pressure_mpa
+        return command
+
+
+def training_candidate(result, *, aligned_plant=False):
     """Qualify positive simulation trajectories before sending or indexing them."""
     criteria=result.get('criteria',{})
     native=result.get('native',{})
@@ -98,11 +269,15 @@ def training_candidate(result):
                           and result.get('simulation_pass') is True),
         native_complete=native.get('reached_configured_stop') is True,
         full_control=result.get('config',{}).get('mode')=='full',
-        adopted_plant=plant.get('adopted') is True and plant.get('baseline_id')=='expert2_mf52_research_20261024',
+        adopted_plant=aligned_plant or (plant.get('adopted') is True and
+                                       plant.get('baseline_id')=='expert2_mf52_research_20261024'),
         nominal_actuators=result.get('capability',{}).get('diagnostic') is False,
         suspension_schedule_enabled=result.get('speed_selection',{}).get('suspension_mix',1.)>0.,
         inside_depth_study=result.get('speed_selection',{}).get('inside_depth_study') is True,
         assumed_clearance_reserve=gap is not None and gap>=.020,
         model_travel_reserve=all(v is not None for v in reserves) and reserves[0]+.149>=.020 and .155-reserves[1]>=.020,
     )
-    return dict(eligible=all(checks.values()),checks=checks,scope='PARAMETERIZED_SIMULATION_EXPERT')
+    scope = 'PARAMETERIZED_SIMULATION_EXPERT'
+    if aligned_plant:
+        scope = 'ALIGNED_MF52_SCHEMA' if plant.get('adopted') else 'ALIGNED_WHEEL_LIFT_PLANT'
+    return dict(eligible=all(checks.values()),checks=checks,scope=scope)

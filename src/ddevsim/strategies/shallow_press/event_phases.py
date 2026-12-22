@@ -4,8 +4,11 @@ from .event_config import four
 
 
 def required_wheels(case_id):
-    if case_id not in ('right_track','wide'):raise ValueError('explicit supported event case required')
-    return np.array([False,True,False,True]) if case_id=='right_track' else np.ones(4,bool)
+    masks = {'right_track': (False, True, False, True), 'left_track': (True, False, True, False),
+             'wide': (True, True, True, True)}
+    if case_id not in masks:
+        raise ValueError('explicit supported event case required')
+    return np.array(masks[case_id])
 
 
 class WheelPhaseTracker:

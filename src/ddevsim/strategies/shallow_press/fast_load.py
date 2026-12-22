@@ -14,11 +14,15 @@ class FastLoadFeedback:
         self.filtered_damper = np.zeros(4)
         self.damper_correction = np.zeros(4)
 
+    def set_reference(self, load):
+        self.anchor = np.asarray(load, dtype=float).copy()
+        self.filtered = self.anchor.copy()
+
     def step(self,t,load,jounce,x,y,scene,dt,*,damper_force=None):
         c=self.config;load=np.maximum(np.asarray(load,float),0)
         if load.shape!=(4,) or not np.isfinite(load).all() or dt<=0:raise ValueError('invalid load feedback')
         if t<c.settle_s:
-            self.anchor=load.copy();self.filtered=load.copy()
+            self.set_reference(load)
             return np.zeros(4)
         if self.anchor is None:raise ValueError('fast load feedback requires static initialization')
         self.filtered+=(1-math.exp(-dt/c.fast_load_filter_s))*(load-self.filtered)

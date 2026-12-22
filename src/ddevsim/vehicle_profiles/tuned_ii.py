@@ -1,7 +1,7 @@
 """The current tuned I_I vehicle, with explicit provenance and capabilities."""
 from __future__ import annotations
 
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, replace
 import hashlib
 import json
 import math
@@ -49,6 +49,7 @@ class TunedIIProfile:
 
 DEFAULT_PROFILE = TunedIIProfile()
 CENTERED_PAYLOAD_PROFILE_ID = 'tuned_ii_centered_payload_20261113'
+CENTERED_PAYLOAD_PROFILE = replace(DEFAULT_PROFILE, profile_id=CENTERED_PAYLOAD_PROFILE_ID)
 
 
 def center_rear_payload(text: str) -> str:
@@ -95,8 +96,10 @@ def build_vehicle(target: Path, profile: TunedIIProfile = DEFAULT_PROFILE) -> di
     shutil.copytree(profile.source_dir, target, ignore=shutil.ignore_patterns('output'))
     (target / 'output').mkdir()
     path = target / 'run_all.par'
-    path.write_text(configure_crawl_text(path.read_text(encoding='utf-8'),
-                                         profile.tyre_low_speed_slip_m_s), encoding='utf-8')
+    text = configure_crawl_text(path.read_text(encoding='utf-8'), profile.tyre_low_speed_slip_m_s)
+    if profile.profile_id == CENTERED_PAYLOAD_PROFILE_ID:
+        text = center_rear_payload(text)
+    path.write_text(text, encoding='utf-8')
     clamp_kinematics_at_original_bounds(target)
     scale_lateral_ride_movement(target, profile.lateral_ride_scale)
     if profile.steering_enabled:
