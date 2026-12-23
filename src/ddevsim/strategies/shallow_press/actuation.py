@@ -22,6 +22,7 @@ def _clip(value,lower,upper):
 
 class CrawlActuation:
     def __init__(self,config):
+        self.passive_reference = False
         self.edge_damping = False
         self.config=config;self.command=np.zeros(9);self.motor_target=np.zeros(4)
         self.next_motor=0.;self.motor_ticks=0
@@ -195,6 +196,10 @@ class CrawlActuation:
                 pulse = _clip(1.-abs(remaining-.05-lead)/.13,0.,1.)
                 target[4:8] -= min(2400., 50000.*(scene['depth_m']-.02))*pulse*covered
             target[4:8]=_clip(target[4:8]+self.load_correction,-c.force_working_limit_n,c.force_working_limit_n)
+        # Comparison only. Cut the four active requests downstream of every
+        # outer and fast correction, before slew limits and E1 actuator dynamics.
+        if self.passive_reference:
+            target[4:8] = 0.
         desired=_clip(np.concatenate((self.motor_target,target[4:])), -self.cap,self.cap)
         self.command=_clip(self.command+_clip(desired-self.command,-self.rate*dt,self.rate*dt),-self.cap,self.cap)
         return self.command.copy()

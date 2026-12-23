@@ -4,7 +4,36 @@ import numpy as np
 from .lip_preview import PreviewStrategy
 from .controller import WHEELS
 
-REVISION = "tandem_speed_hold_v3"
+REVISION = "tandem_speed_hold_v4"
+
+
+def descent_moment(scene, config, x, nominal, reference):
+    """Rolling work on the falling edge. Return a positive braking moment in N m.
+
+    Use a smooth pulse per wheel over a fraction of the geometric reach.
+    Advance wheel station by observation, motor and slew lag. The normal
+    traction allocator still limits braking on the unloading wheels.
+    """
+    depth = scene["depth_m"]
+    severity = min(1.0, max(0.0, (depth - 0.03) / 0.02))
+    if severity <= 0.0 or reference <= 0.0 or x["Vx"] <= 0.85 * reference:
+        return 0.0
+    radius = config.event.radius_m
+    reach = (depth * (2.0 * radius - depth)) ** 0.5
+    lead = 0.08 * x["Vx"]
+    weight = min(1.0, max(0.0, (x["Vx"] / reference - 0.85) / 0.13))
+    moment = 0.0
+    for i, w in enumerate(WHEELS):
+        if (
+            abs(x["Y_" + w] - scene["center_y_m"])
+            >= 0.5 * scene["width_m"] - scene["edge_transition_m"]
+        ):
+            continue
+        station = x["X_" + w] + lead - scene["start_station_m"]
+        u = (station / reach - 0.68) / 0.48
+        if abs(u) < 1.0:
+            moment += 0.44 * nominal[i] * radius * depth / reach * (1.0 - u * u) ** 2
+    return min(260.0, moment * severity * weight)
 
 
 class SpeedHoldStrategy(PreviewStrategy):
@@ -13,6 +42,16 @@ class SpeedHoldStrategy(PreviewStrategy):
     def _running_target(self, xs):
         self.ceiling = self.config.crossing_kph / 3.6
         return self.ceiling
+
+    def _drive_request(self, total, grade_torque, x, dt):
+        request = super()._drive_request(total, grade_torque, x, dt)
+        extra = 0.0
+        if not self.stop_latched and self.phase == "CROSSING":
+            extra = descent_moment(
+                self.scene, self.config, x, self.fz0, self.speed_reference
+            )
+        self.event_record["descent_preview_nm"] = extra
+        return request - extra
 
     def _speed_torque(self, speed, dt):
         if self.stop_latched or self.phase in ("APPROACH", "LEVELING", "RUNOUT"):

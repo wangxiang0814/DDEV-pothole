@@ -100,6 +100,8 @@ def collect_one(job, previous, identity, args, batch):
     result = read(output / "result.json")
     data, metadata_path = output / "training.npz", output / "training.json"
     metadata = read(metadata_path)
+    if metadata.get("passive_reference") or (result.get("speed_selection") or {}).get("passive_reference"):
+        raise ValueError("passive controls are for local comparisons only")
     digest = sha256_file(data)
     aligned = manifest.get("aligned_training", {})
     length, width, depth, offset, distance = row["geometry"]

@@ -109,6 +109,10 @@ class AlignedCapture:
         speed = result.get('speed_selection') or {}
         if speed.get('constant_speed'):
             # Condition for future policy datasets. The 50 Hz arrays retain their schema.
+            if speed.get('passive_reference'):
+                metadata.update(passive_reference=True, dynamics_candidate=False,
+                                dynamics_default_trainable=False, imitation_trainable=False,
+                                full_quality_pass=False)
             metadata['speed_command'] = dict(mode='hold', target_kph=speed['requested_kph'],
                 revision=speed['controller_revision'], damper_fraction=speed['damper_fraction'])
         if 'aligned_training' in result:

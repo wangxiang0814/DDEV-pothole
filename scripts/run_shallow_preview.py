@@ -57,6 +57,8 @@ def main(argv=None):
     p.add_argument('--depth-m',required=True,type=float)
     p.add_argument('--run-id',required=True)
     p.add_argument('--speed-kph',type=float)
+    p.add_argument('--passive-suspension',action='store_true',
+                   help='diagnostic speed-hold run with all four active forces disabled')
     p.add_argument('--hold-speed-kph',type=float,help='R5 tandem constant passage speed in km/h')
     p.add_argument('--hold-damping',type=float,help='experimental damper compensation fraction 0..0.5')
     p.add_argument('--crossing-kph',type=float)
@@ -107,6 +109,8 @@ def main(argv=None):
     if a.engineering_profile and (not a.aligned_training_capture or a.tire_model!='mf52_research'):
         p.error('engineering requires aligned MF52 capture')
     aligned = a.aligned_training_capture
+    if a.passive_suspension and (a.hold_speed_kph is None or not aligned or a.dynamics_episode_id):
+        p.error('passive reference requires aligned hold-speed diagnostics')
     if a.hold_damping is not None and (a.hold_speed_kph is None or not 0. <= a.hold_damping <= .5):
         p.error('hold damping requires constant speed and a fraction in 0..0.5')
     if a.hold_speed_kph is not None and not a.adaptive_speed:
@@ -195,9 +199,10 @@ def main(argv=None):
             if a.hold_speed_kph is not None:
                 from ddevsim.strategies.shallow_press.speed_hold import REVISION
                 config['edge_speed_kph'] = a.speed_selection['edge_speed_kph'] = a.hold_speed_kph
-                damping = .25 if a.hold_damping is None else a.hold_damping
+                damping = .50 if a.hold_damping is None else a.hold_damping
                 config['event']['edge_damper_compensation'] = damping
-                a.speed_selection.update(controller_revision=REVISION,damper_fraction=damping)
+                a.speed_selection.update(controller_revision=REVISION,damper_fraction=damping,
+                                         passive_reference=a.passive_suspension)
             if aligned or priority:
                 a.speed_selection['approach_speed_cap_kph'] = tuning['speed_cap_kph']
         except (ValueError,TypeError) as exc:
@@ -393,6 +398,7 @@ def execute_run(a,config,case,run,capture):
         if config.flat_exit_brake:
             raise ValueError('engineering uses only the nine standard inputs')
         bridge.actuation.edge_damping = True
+        bridge.actuation.passive_reference = a.passive_suspension
         engineering = Engineering(bridge, manifest['export_names'], run/'model', a.engineering_profile)
     sources=[Path(__file__).resolve()]+[ROOT/'src/ddevsim/strategies/shallow_press'/n for n in
         ('preview.py','config.py','controller.py','traction.py','native.py','actuation.py','assessment.py','tire_comparison.py','body_control.py','contact_kinematics.py','suspension_geometry.py','fast_load.py',
@@ -537,6 +543,10 @@ def execute_run(a,config,case,run,capture):
                     result.update(status='FAIL', simulation_pass=False)
             result['speed_selection']=a.speed_selection
             result['expert_training']=training_candidate(result, aligned_plant=aligned_capture is not None)
+            if a.passive_suspension:
+                result['scope'] = 'PASSIVE_SUSPENSION_COMPARISON_ONLY'
+                result['expert_training']['eligible'] = False
+                result['expert_training']['checks']['active_suspension'] = False
             if config.flat_exit_brake:
                 result['expert_training']['eligible'] = False
                 result['expert_training']['checks']['legacy_action_layout'] = False
