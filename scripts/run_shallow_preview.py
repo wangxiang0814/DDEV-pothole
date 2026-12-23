@@ -57,6 +57,8 @@ def main(argv=None):
     p.add_argument('--depth-m',required=True,type=float)
     p.add_argument('--run-id',required=True)
     p.add_argument('--speed-kph',type=float)
+    p.add_argument('--hold-speed-kph',type=float,help='R5 tandem constant passage speed in km/h')
+    p.add_argument('--hold-damping',type=float,help='experimental damper compensation fraction 0..0.5')
     p.add_argument('--crossing-kph',type=float)
     p.add_argument('--adaptive-speed',action='store_true',
                    help='choose one target speed and adaptive suspension settings from pit geometry')
@@ -105,6 +107,10 @@ def main(argv=None):
     if a.engineering_profile and (not a.aligned_training_capture or a.tire_model!='mf52_research'):
         p.error('engineering requires aligned MF52 capture')
     aligned = a.aligned_training_capture
+    if a.hold_damping is not None and (a.hold_speed_kph is None or not 0. <= a.hold_damping <= .5):
+        p.error('hold damping requires constant speed and a fraction in 0..0.5')
+    if a.hold_speed_kph is not None and not a.adaptive_speed:
+        p.error('constant speed requires the R5 adaptive suspension')
     if a.aligned_speed_cap_kph is not None and (
             not aligned or not .6 <= a.aligned_speed_cap_kph <= 25.):
         p.error('an aligned speed cap requires aligned capture and must be within 0.6–25 km/h')
@@ -176,16 +182,22 @@ def main(argv=None):
                     raise ValueError('adaptive speed cap exceeds the research range')
                 if a.aligned_speed_cap_kph is not None:
                     cap = min(cap, a.aligned_speed_cap_kph)
-                if a.engineering_profile and priority and a.depth_m > .04:
+                if a.hold_speed_kph is None and a.engineering_profile and priority and a.depth_m > .04:
                     # Reduce exit shock for large steps. Slowing the small
                     # ones increased measured loaded wheel-speed error.
                     severity = min(1., (a.depth_m - .04) / .02)
                     cap = min(cap, round(5. - 1.75 * severity, 3))
                 tuning['speed_cap_kph'] = approach_speed_cap(config, a.approach_distance_m, cap)
-            config,a.speed_selection=configure_adaptive(a.case,asdict(geometry),config,tuning)
+            config,a.speed_selection=configure_adaptive(a.case,asdict(geometry),config,tuning,hold_kph=a.hold_speed_kph)
             if a.engineering_profile and priority:
                 from ddevsim.strategies.shallow_press.adaptive_speed import edge_reference
                 config['edge_speed_kph'] = a.speed_selection['edge_speed_kph'] = edge_reference(a.speed_selection)
+            if a.hold_speed_kph is not None:
+                from ddevsim.strategies.shallow_press.speed_hold import REVISION
+                config['edge_speed_kph'] = a.speed_selection['edge_speed_kph'] = a.hold_speed_kph
+                damping = .25 if a.hold_damping is None else a.hold_damping
+                config['event']['edge_damper_compensation'] = damping
+                a.speed_selection.update(controller_revision=REVISION,damper_fraction=damping)
             if aligned or priority:
                 a.speed_selection['approach_speed_cap_kph'] = tuning['speed_cap_kph']
         except (ValueError,TypeError) as exc:
@@ -225,6 +237,8 @@ def main(argv=None):
     if a.shallow_model=='tandem' and not supported:
         p.error('tandem requires full adaptive E1 with the unmodified MF52 3114 tire and 0.5 ms step')
     a.use_tandem = supported and a.shallow_model!='native'
+    if a.hold_speed_kph is not None and not a.use_tandem:
+        p.error('constant speed needs the R5 tandem E1 plant')
     if a.use_tandem:
         from ddevsim.strategies.shallow_press.tandem.profile import tuning,recipe
         a.contact_recipe=recipe()
@@ -353,7 +367,11 @@ def execute_run(a,config,case,run,capture):
         from ddevsim.strategies.shallow_press.adaptive_speed import AdaptiveSpeedStrategy
         if a.use_tandem:
             from ddevsim.strategies.shallow_press.lip_preview import PreviewStrategy
-            strategy=PreviewStrategy(a.lip_preview)
+            if a.hold_speed_kph is not None:
+                from ddevsim.strategies.shallow_press.speed_hold import SpeedHoldStrategy
+                strategy=SpeedHoldStrategy(a.lip_preview)
+            else:
+                strategy=PreviewStrategy(a.lip_preview)
         else:
             strategy=AdaptiveSpeedStrategy()
     elif config.policy == 'fixed_speed':
@@ -377,6 +395,8 @@ def execute_run(a,config,case,run,capture):
     sources=[Path(__file__).resolve()]+[ROOT/'src/ddevsim/strategies/shallow_press'/n for n in
         ('preview.py','config.py','controller.py','traction.py','native.py','actuation.py','assessment.py','tire_comparison.py','body_control.py','contact_kinematics.py','suspension_geometry.py','fast_load.py',
          'event_config.py','event_phases.py','event_speed.py','event_controller.py','event_assessment.py','road_callback.py')]
+    if a.hold_speed_kph is not None:
+        sources.append(ROOT/'src/ddevsim/strategies/shallow_press/speed_hold.py')
     if config.fixed_reference:
         sources.append(ROOT/'src/ddevsim/strategies/shallow_press/fixed_speed.py')
     if config.policy=='adaptive_speed':
@@ -463,6 +483,9 @@ def execute_run(a,config,case,run,capture):
                 from ddevsim.strategies.shallow_press.event_assessment import assess_traction_priority
                 result = assess_traction_priority(values, asdict(case.geometry), strategy.summary(),
                                                    config, strategy.records, case_id=a.case)
+                if a.hold_speed_kph is not None:
+                    from ddevsim.strategies.shallow_press.speed_hold import assess_hold
+                    assess_hold(result, values, asdict(case.geometry), config, strategy.records)
             elif config.fixed_reference:
                 from ddevsim.strategies.shallow_press.event_assessment import assess_fixed_speed
                 result = assess_fixed_speed(values, asdict(case.geometry), strategy.summary(),

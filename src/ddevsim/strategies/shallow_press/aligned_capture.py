@@ -106,6 +106,11 @@ class AlignedCapture:
                         full_quality_pass=quality, dynamics_candidate=True, imitation_trainable=mission and quality,
                         dynamics_default_trainable=mission and quality,
                         initial_state_native=arrays['state_before_native'][0].tolist())
+        speed = result.get('speed_selection') or {}
+        if speed.get('constant_speed'):
+            # Condition for future policy datasets. The 50 Hz arrays retain their schema.
+            metadata['speed_command'] = dict(mode='hold', target_kph=speed['requested_kph'],
+                revision=speed['controller_revision'], damper_fraction=speed['damper_fraction'])
         if 'aligned_training' in result:
             metadata['aligned_training'] = result['aligned_training']
         tmp = run / 'training.json.part'

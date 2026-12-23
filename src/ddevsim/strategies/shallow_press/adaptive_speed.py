@@ -62,7 +62,7 @@ def edge_reference(selection):
     return min(selection['target_kph'], round(float(np.interp(depth, (.03,.04,.05,.06,.08), curve)), 3))
 
 
-def configure_adaptive(case_id, scene, initial, tuning):
+def configure_adaptive(case_id, scene, initial, tuning, *, hold_kph=None):
     """Freeze one target and a geometry-dependent set of control parameters."""
     options=dict(tuning)
     mix=float(options.pop('suspension_mix',1.))
@@ -70,6 +70,11 @@ def configure_adaptive(case_id, scene, initial, tuning):
         raise ValueError('suspension mix must lie within 0..1')
     priority = initial.get('traction_priority', False)
     selection=select_speed(case_id,scene,traction_priority=priority,**options)
+    if hold_kph is not None:
+        if not priority or not .6 <= hold_kph <= options.get('speed_cap_kph',25.):
+            raise ValueError('constant speed outside the available run-up or configured speed cap')
+        selection.update(recommended_kph=selection['target_kph'],target_kph=hold_kph,
+                         requested_kph=hold_kph,constant_speed=True)
     speed=selection['target_kph']
     config=dict(initial,cruise_kph=speed,crossing_kph=speed)
     event=dict(initial.get('event',{}))
