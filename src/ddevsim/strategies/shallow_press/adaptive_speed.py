@@ -53,6 +53,15 @@ def select_speed(case_id, scene, *, speed_cap_kph=25., deep_speed_scale=1., trac
                 inside_depth_study=effective_depth<=tested_depth[curve_id]+1e-9)
 
 
+def edge_reference(selection):
+    """Target at the lips. The approach and flat recovery have their own profiles."""
+    if selection['depth_m'] <= .02:
+        return 0.
+    depth = selection['effective_depth_m']
+    curve = (2.8, 2.1, 1.35, .90, .78)
+    return min(selection['target_kph'], round(float(np.interp(depth, (.03,.04,.05,.06,.08), curve)), 3))
+
+
 def configure_adaptive(case_id, scene, initial, tuning):
     """Freeze one target and a geometry-dependent set of control parameters."""
     options=dict(tuning)
@@ -164,6 +173,14 @@ class AdaptiveSpeedStrategy(FixedSpeedStrategy):
 
     def _running_target(self, xs):
         target = super()._running_target(xs)
+        if self.config.edge_speed_kph and not self.flat_exit_latched:
+            remaining = self.scene['start_station_m'] - max(xs[:2])
+            # Reserve distance to settle before contact. Keep the same speed
+            # until the rear axle also clears the lip.
+            edge = self.config.edge_speed_kph/3.6
+            blend = float(np.clip((remaining-.85)/3.3, 0., 1.))
+            ceiling = edge + (target-edge)*blend*blend*(3.-2.*blend)
+            target = self.ceiling = min(target, float(ceiling))
         if self.config.traction_priority and self.phase == 'RUNOUT':
             # Keep the straight runout rolling above the transition into
             # braking, without changing the selected speed at either pit edge.
@@ -191,6 +208,8 @@ class AdaptiveSpeedStrategy(FixedSpeedStrategy):
 
     def _speed_torque(self, speed, dt):
         if not self.config.traction_priority or self.phase in ('APPROACH','LEVELING'):
+            if self.config.edge_speed_kph and self.phase == 'APPROACH':
+                return float(np.clip(30.+1250.*(self.speed_reference-speed),-370.,640.))
             return super()._speed_torque(speed,dt)
         self.integral = 0.
         if self.stop_latched:
@@ -207,6 +226,13 @@ class AdaptiveSpeedStrategy(FixedSpeedStrategy):
         if self.phase == 'RUNOUT':
             error = self.speed_reference - speed
             return float(np.clip(400.*error + 28., -65., 200.))
+        if self.config.edge_speed_kph:
+            # Falling below the reference on the climbing face demands
+            # more authority than ordinary cruise, particularly when
+            # both tires of one axle encounter the step together.
+            error = self.speed_reference-speed
+            boost = 1750.*max(0., .83*self.speed_reference-speed)
+            return float(np.clip(30. + 1550.*error + boost, -350., 1000.))
         progress = .72 * self.speed_reference
         sag = max(progress-speed,0.)
         overspeed = max(speed-1.32*self.speed_reference,0.)
@@ -217,6 +243,8 @@ class AdaptiveSpeedStrategy(FixedSpeedStrategy):
             return super()._climb_assist_weight(speed)
         if self.phase != 'CROSSING':
             return 0.
+        if self.config.edge_speed_kph:
+            return super()._climb_assist_weight(speed)
         # Wheel-lip resistance remains compensated when speed is within
         # the acceptable band. Fade drive only at a substantial overspeed.
         trim = (1.40*self.speed_reference-speed)/max(.35*self.speed_reference,.05)

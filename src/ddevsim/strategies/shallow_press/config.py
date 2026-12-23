@@ -11,6 +11,7 @@ class ShallowPressConfig:
     policy: str='legacy'
     traction_priority: bool = False
     flat_exit_brake: bool = False
+    edge_speed_kph: float = 0.
     event: EventCrawlConfig=field(default_factory=EventCrawlConfig)
     control_period_s: float = .02
     cruise_kph: float = 2.
@@ -81,6 +82,8 @@ class ShallowPressConfig:
                 if value not in ('full','passive','traction','suspension'): raise ValueError('invalid mode')
             elif item.name in ('torque_preview_s','attitude_damping_gain','diagnostic_torque_rate_nm_s') and value is None:continue
             elif not math.isfinite(value) or value<0: raise ValueError('invalid '+item.name)
+        if self.edge_speed_kph and not (self.traction_priority and .6 <= self.edge_speed_kph <= self.crossing_kph):
+            raise ValueError('edge speed requires a valid traction-priority approach')
         if self.fixed_reference:
             minimum=.6 if self.policy=='adaptive_speed' else 3.
             if not minimum <= self.cruise_kph == self.crossing_kph <= 25.:

@@ -129,6 +129,13 @@ class CrawlActuation:
                             near = _clip((.34-edge)/.16, 0., 1.)
                             preview = slip + .018*self.slip_acceleration
                             trim = _clip(-80.*preview, -32., 32.) * near
+                            if c.edge_speed_kph and phase == 'CROSSING':
+                                held = event_context['body_speed_at_outer_tick_m_s']
+                                fresh = _clip(385.*(held-feedback['Vx']), -85., 85.)
+                                desired = slip_limited_torque(target[:4]+fresh, capacity, slip, .25)
+                            if c.edge_speed_kph:
+                                # Damp the tire transient even before the leading lip.
+                                trim = _clip(-135.*(slip + .009*self.slip_acceleration), -40., 40.)
                             desired = _clip(desired+trim, -capacity, capacity)
                 else:
                     if c.fixed_reference and event_context is not None:

@@ -48,7 +48,12 @@ def test_native_entrypoint_selects_reference_without_a_manual_speed(capsys):
     config = prepared['config']
     assert config['policy'] == 'adaptive_speed'
     assert prepared['body_feedback_delay_s'] == .04
-    assert .6 <= config['cruise_kph'] == config['crossing_kph'] == prepared['speed_selection']['target_kph'] < 3.
+    assert prepared['speed_selection']['nominal_target_kph'] == 4.
+    assert prepared['speed_selection']['approach_speed_cap_kph'] == 3.25
+    assert config['cruise_kph'] == config['crossing_kph'] == prepared['speed_selection']['target_kph'] == 3.25
+    assert prepared['tire_model'] == 'mf52_research'
+    assert prepared['vehicle_profile'] == 'tuned_ii_centered_payload_20261113'
+    assert prepared['scene']['approach_distance_m'] == 10.
     with pytest.raises(SystemExit):
         main(args + ['--speed-kph', '3'])
 
@@ -74,4 +79,9 @@ def test_shared_launcher_keeps_geometry_selected_starting_distance(capsys):
     assert main(['--strategy','shallow_press','--case','wide','--depth-m','.06',
                  '--adaptive-speed','--run-id','adaptive_batch_dry','--dry-run']) == 0
     prepared = json.loads(capsys.readouterr().out)
-    assert prepared['scene']['approach_distance_m'] == 4.
+    assert prepared['scene']['approach_distance_m'] == 10.
+    assert main(['--strategy','shallow_press','--case','wide','--depth-m','.06',
+                 '--adaptive-speed','--run-id','legacy_adaptive_dry','--config',
+                 str(root/'configs/shallow_press/adaptive_speed_expert_20261126.json'),'--dry-run']) == 0
+    legacy = json.loads(capsys.readouterr().out)
+    assert legacy['scene']['approach_distance_m'] == 4.

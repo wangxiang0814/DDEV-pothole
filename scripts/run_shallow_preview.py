@@ -181,6 +181,9 @@ def main(argv=None):
                     cap = min(cap, round(5. - 1.75 * severity, 3))
                 tuning['speed_cap_kph'] = approach_speed_cap(config, a.approach_distance_m, cap)
             config,a.speed_selection=configure_adaptive(a.case,asdict(geometry),config,tuning)
+            if a.engineering_profile and priority:
+                from ddevsim.strategies.shallow_press.adaptive_speed import edge_reference
+                config['edge_speed_kph'] = a.speed_selection['edge_speed_kph'] = edge_reference(a.speed_selection)
             if aligned or priority:
                 a.speed_selection['approach_speed_cap_kph'] = tuning['speed_cap_kph']
         except (ValueError,TypeError) as exc:
@@ -203,6 +206,11 @@ def main(argv=None):
         a.duration_s=60.
         if config.policy=='adaptive_speed':
             a.duration_s=min(180.,max(40.,12.+(distance+a.length_m+4.)/(config.crossing_kph/3.6)))
+            if config.edge_speed_kph:
+                # Never leave a fractional last integration interval.
+                import math
+                a.duration_s = math.ceil(max(a.duration_s, 18. + distance*3.6/config.crossing_kph
+                                             + 3.6*(a.length_m+3.8)/config.edge_speed_kph))
     case=load_case(template,**dimensions,approach_distance_m=distance,stop_s=a.duration_s,fixed_origin=True)
     if config.fixed_reference:
         case = replace(case, geometry=replace(case.geometry,
