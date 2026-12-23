@@ -503,6 +503,14 @@ def main(argv=None) -> None:
         gain_depth = depth
         if .26 < depth < .30:
             gain_depth = float(np.interp(depth, (.26, .27), (.26, .30)))
+        # Shortening the stop at the longest pits briefly unloads the
+        # diagonal support. Lengthen the ramp and start braking earlier by
+        # half the entry speed times the added duration (same stop point).
+        # High-extension cases use a separate calibrated load distribution.
+        brake_blend = (float(np.clip((length_m-.96)/.04, 0., 1.))
+                       if args.engineering_profile and gain_depth <= .26 else 0.)
+        added_time = .225*brake_blend
+        added_lead = .5*(front_config.crawl_speed_kph/3.6)*added_time
         knots = (.11, .26, .34)
         front_config = replace(
             front_config, lip_retraction_n=float(np.interp(gain_depth, knots, (0., 3600., 5075.))),
@@ -511,8 +519,8 @@ def main(argv=None) -> None:
             calibrated_support_ref_n=(6580., 0., 850., 6000.),
             calibrated_braking_support_n=20., preload_max_reference_rate=1.,
             ready_attitude_limit_deg=7.85, rl_support_force_n=0.,
-            crawl_accel_ramp_s=1.65, stop_ramp_s=3.9 - 2.1 * max(0., length_m - .75),
-            brake_start_before_far_edge_m=min(.72, .9 * length_m),
+            crawl_accel_ramp_s=1.65, stop_ramp_s=3.9 - 2.1 * max(0., length_m - .75) + added_time,
+            brake_start_before_far_edge_m=min(.72 + added_lead, .9 * length_m),
             # Measured at 26 cm in the centered MF52 hold, FL/RL/RR,
             # independent +/-250 N pulses, 2.6-3.0 s settled averages.
             calibrated_swing_gain=((-0.02885255, 0.00167363, 0.00343668),
