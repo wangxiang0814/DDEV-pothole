@@ -1,5 +1,7 @@
 # DDEV TruckSim 专家策略平台
 
+**浅坑指定速度保持**　新增 `--hold-speed-kph`，保留 R5 自动选速。见[运行方法、车速误差与悬架减振对照](docs/SHALLOW_SPEED_HOLD.md)和[原生曲线](evidence/shallow_speed_hold.png)。
+
 **R5 冻结基线**　`experts-r5-frozen`（`dfb284e`）。独立随机回归深坑 8/8、浅坑 8/8，三份真实轨迹通过服务器隔离接收与读取。见[独立验证、浅坑速度及冲击指标、服务器路径](docs/R5_INDEPENDENT.md)和[逐轮数据](evidence/r5_independent.json)。未启动批量采集或训练。
 
 **当前版本 R5**　[共用车辆、轮胎接触与原生复核](docs/SHARED_TANDEM_R5.md) · [逐轮证据](evidence/shared_tandem_r5.json)

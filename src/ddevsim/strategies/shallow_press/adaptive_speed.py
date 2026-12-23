@@ -115,7 +115,12 @@ def configure_adaptive(case_id, scene, initial, tuning, *, hold_kph=None):
         # the downhill torque near actual entry instead of braking on flat road.
         descent = float(np.clip((scene['depth_m']-.03)/.01,0.,1.) *
                         np.clip((3.-hold_kph)/1.,0.,1.))
-        event['descent_brake_gain'] += .30*descent
+        # Wide deep steps excite both wheels. Bias torque towards the axle
+        # on level ground and trim early lip assistance before contact.
+        deep = descent*float(np.clip((scene['depth_m']-.04)/.01,0.,1.))
+        event['exit_torque_redistribution'] += .30*deep
+        selection['lip_gain_scale'] = 1.-.21*deep
+        event['descent_brake_gain'] += .30*descent+.18*deep
         event['descent_lead_m'] = (1.-descent)*event.get('descent_lead_m',.12)+descent*.095
     config['event']=event
     selection.update(suspension_mix=mix,suspension_adaptation=adjustment)

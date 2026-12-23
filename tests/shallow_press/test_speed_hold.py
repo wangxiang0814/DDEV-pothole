@@ -12,7 +12,7 @@ from ddevsim.strategies.shallow_press.speed_hold import assess_hold, SpeedHoldSt
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def preview(monkeypatch, capsys, *args):
+def preview(monkeypatch, capsys, *args, depth=".04"):
     monkeypatch.setattr(sys, "path", [str(ROOT / "scripts"), *sys.path])
     from run_shallow_preview import main
 
@@ -20,7 +20,7 @@ def preview(monkeypatch, capsys, *args):
         "--case",
         "wide",
         "--depth-m",
-        ".04",
+        depth,
         "--run-id",
         "unit_hold",
         "--approach-distance-m",
@@ -120,3 +120,15 @@ def test_descent_feedforward_only_for_slow_wide_steps(monkeypatch, capsys):
         slow["config"]["event"]["descent_lead_m"]
         < fast["config"]["event"]["descent_lead_m"]
     )
+
+
+def test_lip_transfer_preserves_requested_speed_and_vehicle(monkeypatch, capsys):
+    held = preview(monkeypatch, capsys, "--hold-speed-kph", "1.5", depth=".05")
+    auto = preview(monkeypatch, capsys, depth=".05")
+    assert held["config"]["edge_speed_kph"] == held["config"]["crossing_kph"] == 1.5
+    assert held["lip_preview"]["gain"] < auto["lip_preview"]["gain"]
+    assert (
+        held["config"]["event"]["exit_torque_redistribution"]
+        > auto["config"]["event"]["exit_torque_redistribution"]
+    )
+    assert held["contact_recipe"] == auto["contact_recipe"]

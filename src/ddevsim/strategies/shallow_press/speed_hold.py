@@ -4,7 +4,7 @@ import numpy as np
 from .lip_preview import PreviewStrategy
 from .controller import WHEELS
 
-REVISION = "tandem_speed_hold_v2"
+REVISION = "tandem_speed_hold_v3"
 
 
 class SpeedHoldStrategy(PreviewStrategy):

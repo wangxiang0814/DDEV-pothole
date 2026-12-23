@@ -243,6 +243,8 @@ def main(argv=None):
         from ddevsim.strategies.shallow_press.tandem.profile import tuning,recipe
         a.contact_recipe=recipe()
         a.lip_preview=asdict(tuning(a.case,a.depth_m))
+        if a.hold_speed_kph is not None:
+            a.lip_preview['gain'] *= a.speed_selection.get('lip_gain_scale',1.)
         if abs(round(a.duration_s/a.step_s)*a.step_s-a.duration_s)>1e-8:
             p.error('duration must align with the solver step')
     if a.dry_run:
