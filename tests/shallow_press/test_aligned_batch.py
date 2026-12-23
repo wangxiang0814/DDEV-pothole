@@ -52,6 +52,14 @@ def test_real_generated_model_and_synthetic_50hz_episode(tmp_path):
         assert np.allclose(arrays["actions_native_si"][:, :, -1], np.pi)
         assert np.array_equal(arrays["state_after_native"][:-1], arrays["state_before_native"][1:])
     assert metadata["imitation_trainable"] is False
+    assert "speed_command" not in metadata
+    held = tmp_path / "held"
+    held.mkdir()
+    capture.write(held, dict(status="FAIL", expert_training={"eligible": False}, criteria={},
+                  speed_selection=dict(constant_speed=True, requested_kph=2.,
+                                       controller_revision="hold_test", damper_fraction=.25)))
+    assert json.loads((held / "training.json").read_text())["speed_command"] == dict(
+        mode="hold", target_kph=2., revision="hold_test", damper_fraction=.25)
 
 
 def test_plan_covers_mirrors_wide_cases_and_nominal_depth_boundary(monkeypatch):

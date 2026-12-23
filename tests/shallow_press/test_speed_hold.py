@@ -108,3 +108,15 @@ def test_low_speed_setpoint_and_feedback():
     for i in range(100):
         assert s._speed_torque(0.0, 0.02) <= 1000.0
     assert abs(s.hold_bias) <= 40.0
+
+
+def test_descent_feedforward_only_for_slow_wide_steps(monkeypatch, capsys):
+    slow = preview(monkeypatch, capsys, "--hold-speed-kph", "2")
+    fast = preview(monkeypatch, capsys, "--hold-speed-kph", "4")
+    stock = preview(monkeypatch, capsys)
+    descent = lambda plan: plan["config"]["event"]["descent_brake_gain"]
+    assert descent(slow) > descent(fast) == descent(stock)
+    assert (
+        slow["config"]["event"]["descent_lead_m"]
+        < fast["config"]["event"]["descent_lead_m"]
+    )
