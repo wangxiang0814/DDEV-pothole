@@ -124,7 +124,7 @@ def collect_one(job, previous, identity, args, batch):
             aligned.get("tire_model") != identity["tire_model"] or
             aligned.get("tire_sha256") != identity["tire_sha256"] or
             aligned.get("plant_recipe_sha256") != identity["plant_recipe_sha256"] or
-            aligned.get("same_dynamics_as_wheel_lift") is not False or
+            aligned.get("same_dynamics_as_wheel_lift") is not True or
             aligned.get("same_actuators_as_wheel_lift") is not True or
             aligned.get("contact_revision") != identity["contact_revision"] or
             result.get("contact_callback", {}).get("interface_valid") is not True or
@@ -135,6 +135,8 @@ def collect_one(job, previous, identity, args, batch):
             channels_digest(metadata["channels"]) != CHANNELS_SHA256 or
             metadata["full_quality_pass"] != result["expert_training"]["eligible"]):
         raise ValueError(f"incomplete or mismatched aligned capture in {output}")
+    from ddevsim.vehicle_profiles.tandem.identity import verify_contact
+    verify_contact(result["plant"]["comparison"], manifest["contact_callback"], result)
     # A complete capture is retained even when it fails imitation screening.
     # Match the lift receiver's metadata keys; tire identity stays in provenance.
     from ddevsim.dynamics_data.engineering_audit import validate_actuation

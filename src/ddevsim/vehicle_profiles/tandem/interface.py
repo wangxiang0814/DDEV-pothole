@@ -6,7 +6,7 @@ import json
 import math
 from pathlib import Path
 import numpy as np
-from ..road_callback import CallbackRoad, WHEELS
+from .sti import STIRoad, WHEELS
 from .cam import Params
 from .footprint import evaluate
 from .road import Road
@@ -15,7 +15,7 @@ PROBE = 0.06575  # observed half-spacing [m] for this specific 3114 tire
 STEP = 0.0005
 
 
-class TandemRoad(CallbackRoad):
+class TandemRoad(STIRoad):
     def __init__(self, exports, scene, solver, wrapper, par_text, params=Params()):
         super().__init__(exports, scene, solver, wrapper, "passthrough")
         self.mode = "tandem"
@@ -23,7 +23,7 @@ class TandemRoad(CallbackRoad):
         self.params = params
         self.steps = 0
         self.previous = None
-        self.expected = round(scene["stop_s"] / STEP)
+        self.expected = round(scene["stop_s"] / STEP) if scene.get("stop_s") else None
         self.channels = [
             [self.index[k + "_" + w] for w in WHEELS] for k in ("Z", "Yaw", "Roll")
         ]
@@ -128,7 +128,8 @@ class TandemRoad(CallbackRoad):
             self.unsupported_queries += 1
             self.error = repr(exc)
 
-    def write(self, run):
+    def write(self, run, *, final_time_s=None):
+        expected = self.expected if final_time_s is None else round(final_time_s / STEP)
         run = Path(run)
         path = run / "contact_callback.csv"
         with path.open("x", encoding="utf8", newline="") as stream:
@@ -149,7 +150,7 @@ class TandemRoad(CallbackRoad):
             writer.writerows(self.rows)
         ok = (
             self.installed
-            and self.steps == self.expected
+            and self.steps == expected
             and self.query_count == 16 * self.steps
             and self.evaluations > 0
             and not self.error

@@ -2,13 +2,13 @@ import io
 import numpy as np
 import pytest
 from ddevsim.strategies.shallow_press.lip_preview import forecast
-from ddevsim.strategies.shallow_press.tandem.interface import (
+from ddevsim.vehicle_profiles.tandem.interface import (
     TandemRoad,
     PROBE,
     WHEELS,
     STEP,
 )
-from ddevsim.strategies.shallow_press.tandem.road import Road
+from ddevsim.vehicle_profiles.tandem.road import Road
 from ddevsim.strategies.shallow_press.tandem.profile import tuning, recipe
 
 
@@ -152,3 +152,16 @@ def test_dry_route(mode, flags, expected):
             meta["contact_recipe"]["contact_revision"] == recipe()["contact_revision"]
         )
         assert meta["engineering_profile"] == "e1"
+
+
+def test_wide_lip_assist_continuous_and_local():
+    assert tuning("wide", 0.04).gain == pytest.approx(0.9)
+    assert tuning("wide", 0.03).gain == pytest.approx(1.1)
+    assert tuning("wide", 0.05).gain == pytest.approx(1.095)
+    assert tuning("wide", 0.06).gain == pytest.approx(1.09)
+    for depth in (0.03, 0.04, 0.05):
+        lo, hi = (tuning("wide", depth + dx).gain for dx in (-1e-9, 1e-9))
+        assert abs(hi - lo) < 1e-6
+        assert (
+            tuning("left_track", depth).gain == tuning("right_track", depth).gain == 1.1
+        )

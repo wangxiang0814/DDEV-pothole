@@ -134,12 +134,12 @@ def main():
     parser.add_argument("--compact-logs", action="store_true",
                         help="use Windows NTFS compression on completed CSV logs, without changing their format")
     parser.add_argument("--ssh-host", default=os.getenv("DDEV_DYNAMICS_SSH_HOST", "ddev-pi"))
-    parser.add_argument("--remote-dir", default=os.getenv("DDEV_LIFT_E1_REMOTE_DIR",
-                        "/home/ps/wangxiang/ddev-dynamics/datasets/raw/wheel_lift_50hz_mf52_e1"))
+    parser.add_argument("--remote-dir", default=os.getenv("DDEV_LIFT_TANDEM_REMOTE_DIR",
+                        "/home/ps/wangxiang/ddev-dynamics/datasets/raw/wheel_lift_tandem_3114_v1_e1_50hz"))
     parser.add_argument("--remote-python", default=os.getenv("DDEV_LIFT_REMOTE_PYTHON", "python3"))
     args = parser.parse_args()
-    if not args.local_only and args.remote_dir.rstrip("/").endswith("/wheel_lift_50hz"):
-        parser.error("legacy wheel_lift_50hz is reserved for old trajectories")
+    if not args.local_only and args.remote_dir.rstrip("/").endswith(("/wheel_lift_50hz", "/wheel_lift_50hz_mf52_e1")):
+        parser.error("use a separate directory for tandem lift trajectories")
     validate_identifier(args.batch_id)
     jobs, identity, legacy_source = jobs_for(args.plan.resolve(), args.batch_id)
     if args.limit is not None and args.limit < 1:
@@ -202,6 +202,8 @@ def collect(args, jobs, identity, legacy_source, batch):
             trajectory = validate_release_capture(data, metadata)
             entry.update(samples=metadata["samples"], local=str(output), imitation_trainable=False)
             plant = metadata["dynamic_plant"]
+            from ddevsim.vehicle_profiles.tandem.identity import verify_contact
+            verify_contact(plant.get("contact_recipe"), plant.get("contact_callback"), result)
             eng = plant.get("engineering", {})
             if eng.get("profile") != "e1" or not eng.get("passed") or eng != result.get("engineering"):
                 raise ValueError("capture lacks verified E1 actuation")

@@ -1,6 +1,8 @@
 # DDEV TruckSim 专家策略平台
 
-**浅坑 R4 已接入**，见[双椭圆接触与出坑扭矩控制](docs/SHALLOW_TANDEM_R4.md)和[逐轮原生证据](evidence/shallow_tandem_r4.json)。E1 自适应全控制默认使用 MF52/3114 与外部双椭圆接触面。独立边界 10/10、随机 8/8 通过，主工程复跑 B07 和 Q06 通过。两种专家共享[车辆与执行器 E1](docs/SHARED_ACTUATION_E1.md)，接触版本分开记录。下表为历史基线。
+**当前版本 R5**　[共用车辆、轮胎接触与原生复核](docs/SHARED_TANDEM_R5.md) · [逐轮证据](evidence/shared_tandem_r5.json)
+
+居中抬轮与自适应下压 E1 现共用同一个 MF52/3114 双椭圆接触模块。已核对左右深坑提轮、4 cm 宽坑轮速和停车表现。复核命令见 [R5 报告](docs/SHARED_TANDEM_R5.md)。原 [R4 浅坑验证](docs/SHALLOW_TANDEM_R4.md) 与下表均为历史记录。
 
 本项目使用 TruckSim 2019 和 Python。抬轮和下压专家独立维护算法、发布配置和验收，共享场景、求解器、批量入口与原生回放。
 

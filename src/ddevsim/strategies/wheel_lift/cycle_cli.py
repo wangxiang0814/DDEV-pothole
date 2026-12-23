@@ -705,18 +705,31 @@ def main(argv=None) -> None:
             return action
 
         def record_step(t0, t1, before, action, after):
-            training.append(t0, t1, before, action, after, label)
+            training.append(t0, t1, before[:len(export_names)], action, after[:len(export_names)], label)
 
+    # The STI road gets physical wheel coordinates before any left-side mirroring.
+    # Only the solver sees the appended hub angles. Keep the 50 Hz contract stable.
+    solver_exports, contact = export_names, None
     plant_record = None
     if args.centered_payload_trial:
+        from ddevsim.vehicle_profiles.tandem.binding import prepare
+        from ddevsim.vehicle_profiles.tandem.identity import recipe
         from ddevsim.vehicle_profiles.mf52 import configure_dynamic_plant, verify_dynamic_plant
         plant_record = configure_dynamic_plant(model, import_names)
+        solver_exports, contact = prepare(model, export_names, scenario)
     if args.engineering_profile:
         from ddevsim.vehicle_profiles.engineering import Engineering
         command = Engineering(command, export_names, model, args.engineering_profile)
-    native = run_stepwise(model / "simfile.sim", command,
+
+    def native_command(now_s, values):
+        if contact is not None:
+            contact.update(now_s, values)
+            contact.install()
+        return command(now_s, values[:len(export_names)])
+
+    native = run_stepwise(model / "simfile.sim", native_command,
                           None if dynamics else output / "native_5ms.csv",
-                          import_names, export_names, log_decimation=10,
+                          import_names, solver_exports, log_decimation=10,
                           transition_sink=(record_step if training is not None else
                                            dynamics.on_transition if dynamics else None),
                           transition_every_step=training is not None,
@@ -735,6 +748,10 @@ def main(argv=None) -> None:
                               rear_config.post_complete_observe_s))))
     if plant_record is not None:
         plant_record = verify_dynamic_plant(model, plant_record)
+        contact_record = contact.write(output, final_time_s=native['final_time_s'])
+        plant_record.update(contact_recipe=recipe(), contact_callback=contact_record)
+        if not contact_record['interface_valid']:
+            raise RuntimeError('invalid tandem contact interface, see contact_callback.json')
         if args.engineering_profile:
             plant_record['engineering'] = command.finish()
         centered_provenance.update(model_sha256=plant_record["par_sha256"],
@@ -813,6 +830,8 @@ def main(argv=None) -> None:
     if centered_provenance is not None:
         result['vehicle_profile'] = centered_provenance
         result['dynamic_plant'] = plant_record
+        result['contact_callback'] = contact_record
+        result['criteria']['contact_callback_interface'] = contact_record['interface_valid']
         if args.engineering_profile:
             result['engineering'] = plant_record['engineering']
             result['criteria']['engineering'] = result['engineering']['passed']

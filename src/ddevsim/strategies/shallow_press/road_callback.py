@@ -6,7 +6,6 @@ The native public vs_get_road_contact uses one isotropic mu output; this adapter
 is restricted to the straight, isotropic research scenes. No Swift API is used.
 """
 import csv
-import ctypes
 import hashlib
 import json
 import math
@@ -15,10 +14,7 @@ import numpy as np
 from .preview import wheel_support_height
 from ddevsim.chassis_contact import road_surface
 
-WHEELS=('L1','R1','L2','R2')
-DOUBLE_PTR=ctypes.POINTER(ctypes.c_double)
-ROAD_CALLBACK=ctypes.CFUNCTYPE(None,ctypes.c_double,ctypes.c_double,ctypes.c_int,
-    DOUBLE_PTR,DOUBLE_PTR,DOUBLE_PTR,DOUBLE_PTR,DOUBLE_PTR)
+from ddevsim.vehicle_profiles.tandem.sti import STIRoad, WHEELS
 
 
 def circle_planes(points,scene,radius=.263):
@@ -37,22 +33,14 @@ def circle_planes(points,scene,radius=.263):
     return np.column_stack((z0,gx,gy))
 
 
-class CallbackRoad:
+class CallbackRoad(STIRoad):
     def __init__(self,exports,scene,solver_dll,wrapper_dll,mode):
         if mode not in ('passthrough','circle'):raise ValueError('explicit unadopted callback mode required')
-        self.mode=mode;self.scene=dict(scene);self.solver_dll=solver_dll;self.wrapper_dll=wrapper_dll
-        self.index={n:i for i,n in enumerate(exports)}
-        if any(a+'_'+w not in self.index for a in ('X','Y') for w in WHEELS):raise ValueError('four hub XY exports required')
-        self.points=None;self.planes=None;self.time=0.;self.installed=False
-        self.original=None;self.query_count=0;self.unsupported_queries=0;self.error=None
-        self.rows=[];self.last_sample={}
-        self.wheel_by_instance={}
+        super().__init__(exports,scene,solver_dll,wrapper_dll,mode)
 
     def update(self,t,exports):
-        self.time=float(t)
-        p=np.array([[exports[self.index['X_'+w]],exports[self.index['Y_'+w]]] for w in WHEELS],float)
-        if not np.isfinite(p).all():raise ValueError('nonfinite native hub position')
-        self.points=p
+        super().update(t,exports)
+        p=self.points
         if self.mode=='circle':
             # Exactly flat support outside the pit-centre domain, including
             # the finite-difference margin; no temporal/geometric decimation.
@@ -60,19 +48,6 @@ class CallbackRoad:
             active=(p[:,0]>=start-e)&(p[:,0]<=end+e)&(abs(p[:,1]-self.scene['center_y_m'])<=self.scene['width_m']/2+e)
             self.planes=np.zeros((4,3))
             if active.any():self.planes[active]=circle_planes(p[active],self.scene)
-
-    def install(self):
-        if self.installed:return
-        if self.solver_dll is None or self.wrapper_dll is None:raise ValueError('native callback libraries required')
-        self.solver=ctypes.CDLL(str(self.solver_dll));self.wrapper=ctypes.CDLL(str(self.wrapper_dll))
-        # vs_api.h: y,x,inst,z,dzdy,dzdx,mu. Do not pass the eight-argument
-        # external callback signature to this seven-argument native function.
-        self.original=self.solver.vs_get_road_contact
-        self.original.argtypes=[ctypes.c_double,ctypes.c_double,ctypes.c_int,DOUBLE_PTR,DOUBLE_PTR,DOUBLE_PTR,DOUBLE_PTR]
-        self.original.restype=None
-        self.callback=ROAD_CALLBACK(self.query)  # retained until process exit
-        setter=self.wrapper.vs_sti_get_road_contact_ext;setter.argtypes=[ROAD_CALLBACK];setter.restype=None
-        setter(self.callback);self.installed=True
 
     def query(self,y,x,instance,z,dy,dx,muy,mux):
         self.query_count+=1

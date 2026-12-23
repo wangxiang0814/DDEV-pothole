@@ -170,6 +170,8 @@ def main(argv=None):
     if options.get('centered-payload-trial'):
         if args.lift_scene is None or args.demonstration_config or args.dynamics_episode_id:
             parser.error('centered payload trial requires --lift-scene and is not released for collection')
+        from ddevsim.vehicle_profiles.tandem.identity import recipe
+        record['contact_recipe'] = recipe()
         record['vehicle_profile_id'] = CENTERED_PAYLOAD_PROFILE_ID
     if args.lift_scene is not None:
         record['lift_scene'] = asdict(lift_scene)
@@ -205,6 +207,10 @@ def main(argv=None):
     if (run_dir / 'model/run_all.par').is_file():
         record = json.loads((run_dir / 'run_manifest.json').read_text(encoding='utf-8'))
         record['vehicle_sha256'] = vehicle_identity(run_dir / 'model/run_all.par')
+        callback = run_dir / 'contact_callback.json'
+        if callback.is_file():
+            record['contact_callback'] = json.loads(callback.read_text(encoding='utf-8'))
+            record.setdefault('generated_assets', {})['contact_callback.json'] = sha256_file(callback)
         tire = run_dir / 'model/tire_comparison.tir'
         if tire.is_file():
             record.setdefault('generated_assets', {})['model/tire_comparison.tir'] = sha256_file(tire)

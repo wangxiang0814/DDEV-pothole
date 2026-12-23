@@ -1,1 +1,1 @@
-"""Road-side tandem envelope, TruckSim STI 3114 only."""
+"""Strategy-specific tuning for the shared tandem contact model."""

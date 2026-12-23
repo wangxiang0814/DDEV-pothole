@@ -393,6 +393,7 @@ def execute_run(a,config,case,run,capture):
     if a.use_tandem:
         folder=ROOT/'src/ddevsim/strategies/shallow_press'
         sources.extend([folder/'lip_preview.py',*sorted((folder/'tandem').glob('*.py'))])
+        sources.extend(sorted((ROOT/'src/ddevsim/vehicle_profiles/tandem').glob('*.py')))
         manifest['lip_preview']=a.lip_preview
     code={str(f.relative_to(ROOT)):sha256_file(f) for f in sources}
     for f in sources:
@@ -420,7 +421,7 @@ def execute_run(a,config,case,run,capture):
         args=(manifest['export_names'],asdict(case.geometry),
               Path(parse_simfile(run/'model/simfile.sim')['DLLFILE']),Path(next(iter(libraries)).strip()))
         if a.use_tandem:
-            from ddevsim.strategies.shallow_press.tandem.interface import TandemRoad
+            from ddevsim.vehicle_profiles.tandem.interface import TandemRoad
             callback_road=TandemRoad(*args,model.read_text(encoding='utf-8'))
         else:
             callback_road=CallbackRoad(*args,a.road_callback)
@@ -504,7 +505,7 @@ def execute_run(a,config,case,run,capture):
                 manifest['engineering'] = result['engineering'] = data
                 if aligned_capture:
                     manifest['aligned_training']['engineering'] = data
-                    manifest['aligned_training']['same_dynamics_as_wheel_lift'] = data['profile']=='e1' and not a.use_tandem
+                    manifest['aligned_training']['same_dynamics_as_wheel_lift'] = data['profile']=='e1' and a.use_tandem
                     manifest['aligned_training']['same_actuators_as_wheel_lift'] = data['profile']=='e1'
                 result['criteria']['engineering'] = data['passed']
                 if not data['passed']:
