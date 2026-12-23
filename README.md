@@ -1,6 +1,6 @@
 # DDEV TruckSim 专家策略平台
 
-[共用车辆与执行器 E1 工程化回归](docs/SHARED_ACTUATION_E1.md) 记录了当前居中抬轮和牵引优先下压入口的共用动力学、原生验证及限制。下表中的冻结试验属于历史基线。新的浅坑生产入口使用 [adaptive_traction_priority.json](configs/shallow_press/adaptive_traction_priority.json)，3–8 cm 区间的示范质量尚未通过全面验证。
+**浅坑 R4 已接入**，见[双椭圆接触与出坑扭矩控制](docs/SHALLOW_TANDEM_R4.md)和[逐轮原生证据](evidence/shallow_tandem_r4.json)。E1 自适应全控制默认使用 MF52/3114 与外部双椭圆接触面。独立边界 10/10、随机 8/8 通过，主工程复跑 B07 和 Q06 通过。两种专家共享[车辆与执行器 E1](docs/SHARED_ACTUATION_E1.md)，接触版本分开记录。下表为历史基线。
 
 本项目使用 TruckSim 2019 和 Python。抬轮和下压专家独立维护算法、发布配置和验收，共享场景、求解器、批量入口与原生回放。
 

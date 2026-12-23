@@ -17,7 +17,7 @@ from ddevsim.strategies.shallow_press.adaptive_speed import REFERENCE_WIDTH_M, d
 from run_shallow_preview import main as inspect_worker
 
 CONFIG = ROOT / "configs/shallow_press/adaptive_traction_priority.json"
-SCOPE = ROOT / "configs/shallow_press/mf52_sampling_limits_20261128.json"
+SCOPE = ROOT / "configs/shallow_press/mf52_sampling_limits_tandem_v1.json"
 COLS = ("length_cm", "width_cm", "depth_cm", "offset_cm", "distance_m")
 SINGLE_BOUNDARIES = (
     (80, 90, 0, 0, 10), (80, 90, 0, 0, 12), (80, 90, 0, 0, 15),
@@ -79,6 +79,8 @@ def case_args(case, geometry, scope=None):
             "--width-m", str(width / 100), "--center-y-m", str(center / 100),
             "--approach-distance-m", str(distance), "--config", str(CONFIG.relative_to(ROOT).as_posix())]
     scope = limits() if scope is None else scope
+    if scope.get("contact_revision") == "shallow_tandem_3114_v1":
+        args.extend(["--shallow-model", "tandem"])
     kind = "wide" if case == "wide" else "single"
     cap = scope.get("speed_caps_kph", {}).get(kind, {}).get(str(depth))
     if cap is not None:

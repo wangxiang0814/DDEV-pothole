@@ -1,0 +1,14 @@
+{
+  "single_max_depth_cm": 8,
+  "wide_max_depth_cm": 6,
+  "tire_model": "mf52_research",
+  "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+  "plant_recipe_sha256": "c94b7572d3ca1a9b39008f64290570e921208ffd22dde2abc34a61405bd3bb2c",
+  "speed_caps_kph": {
+    "single": {
+      "2": 6.622
+    }
+  },
+  "scope": "SURROGATE_SAMPLING",
+  "contact_revision": "shallow_tandem_3114_v1"
+}

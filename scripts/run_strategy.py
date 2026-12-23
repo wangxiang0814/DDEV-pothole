@@ -62,10 +62,10 @@ def main(argv=None):
         scene_route = dict(coverage=args.case, depth_m=dimensions.depth_m, length_m=dimensions.length_m,
                            width_m=width, selected_strategy=route.strategy, selected_case=route.case)
         args.strategy, args.case = route.strategy, route.case
-        extra = [] if route.speed_kph is None else [
+        # Preserve the automatic geometry whitelist. Shallow speed is now chosen by E1.
+        extra = [] if route.strategy == 'wheel_lift' else [
             '--depth-m', str(dimensions.depth_m), '--length-m', str(dimensions.length_m),
-            '--width-m', str(width), '--speed-kph', str(route.speed_kph), '--duration-s', '100',
-            '--delay-s', '.04', '--config', 'configs/shallow_press/preview_multispeed_v2_20261024.json',
+            '--width-m', str(width), '--adaptive-speed', '--shallow-model', 'tandem',
         ]
     if args.strategy=='shallow_press':
         if args.lift_scene is not None:

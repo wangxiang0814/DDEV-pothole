@@ -82,6 +82,8 @@ def main(argv=None):
                    help='non3114 modes are unadopted model diagnostics, never baseline acceptance')
     p.add_argument('--diagnostic-torque-rate-nm-s',type=float)
     p.add_argument('--model-diagnostic',action='store_true',help='explicit unadopted model comparison; never a baseline pass')
+    p.add_argument('--shallow-model', choices=('auto','tandem','native'), default='auto',
+                   help='Use tandem envelope and lip preview for adaptive E1, or reproduce native 3114')
     p.add_argument('--road-callback',choices=['none','passthrough','circle'],default='none',
                    help='unadopted official road-query interface comparison; never baseline acceptance')
     p.add_argument('--probe',action='store_true')
@@ -215,6 +217,20 @@ def main(argv=None):
     if config.fixed_reference:
         case = replace(case, geometry=replace(case.geometry,
                        road_run_out_m=max(case.geometry.road_run_out_m, run_up + 5.)))
+    supported=(a.engineering_profile=='e1' and priority and a.adaptive_speed and config.mode=='full'
+               and a.tire_model=='mf52_research' and a.mf52_operating_mode==3114 and a.step_s==.0005
+               and not any((a.probe,a.coast_contact_probe,a.model_diagnostic,a.contact_length_m,
+                            config.flat_exit_brake,a.diagnostic_torque_rate_nm_s))
+               and a.tyre_low_speed_m_s is None and a.road_callback=='none')
+    if a.shallow_model=='tandem' and not supported:
+        p.error('tandem requires full adaptive E1 with the unmodified MF52 3114 tire and 0.5 ms step')
+    a.use_tandem = supported and a.shallow_model!='native'
+    if a.use_tandem:
+        from ddevsim.strategies.shallow_press.tandem.profile import tuning,recipe
+        a.contact_recipe=recipe()
+        a.lip_preview=asdict(tuning(a.case,a.depth_m))
+        if abs(round(a.duration_s/a.step_s)*a.step_s-a.duration_s)>1e-8:
+            p.error('duration must align with the solver step')
     if a.dry_run:
         prepared=dict(strategy='shallow_press',route='PREVIEW_FEEDFORWARD_FEEDBACK',config=asdict(config),
             scene=asdict(case.geometry),tire_model=a.tire_model,road_callback=a.road_callback,
@@ -222,6 +238,9 @@ def main(argv=None):
             vehicle_profile=profile.profile_id)
         if config.policy=='adaptive_speed':
             prepared['speed_selection']=a.speed_selection
+        if a.use_tandem:
+            prepared.update(contact_recipe=a.contact_recipe,lip_preview=a.lip_preview,
+                            road_callback='tandem',engineering_profile=a.engineering_profile)
         if config.flat_exit_brake:
             prepared['auxiliary_native_brake'] = True
         if aligned:
@@ -293,6 +312,10 @@ def execute_run(a,config,case,run,capture):
             low_speed_m_s=a.tyre_low_speed_m_s,
             vehicle_sha256=vehicle_identity(model),adopted=False,diagnostic_only=True,
             adoption_scope='NOT_ADOPTED_CONTACT_CONFIGURATION_DIAGNOSTIC')
+    if a.use_tandem:
+        manifest['comparison_vehicle'].update(a.contact_recipe)
+        if aligned:
+            manifest['aligned_training']['contact_revision']=a.contact_recipe['contact_revision']
     if a.road_callback!='none':
         record=dict(manifest['comparison_vehicle'])
         for key in ('baseline_id','adoption_date','adoption_basis'):record.pop(key,None)
@@ -311,6 +334,9 @@ def execute_run(a,config,case,run,capture):
     # Additional telemetry changes no physical vehicle parameter.
     model=run/'model/run_all.par'; text=model.read_text(encoding='utf-8')
     extra=[root+w for root in ('My_Bk_','My_WC_') for w in ('L1','R1','L2','R2')]
+    if a.use_tandem:
+        extra.extend(k+'_'+w for k in ('Yaw','Roll') for w in ('L1','R1','L2','R2')
+                     if k+'_'+w not in manifest['export_names'])
     text=text.replace('\nEND\n','\n'+''.join('EXPORT '+n+'\n' for n in extra)+'END\n')
     if any(('EXPORT '+n+'\n') not in text for n in extra):raise ValueError('telemetry insertion failed')
     model.write_text(text,encoding='utf-8'); manifest['export_names']+=extra
@@ -325,7 +351,11 @@ def execute_run(a,config,case,run,capture):
         path.write_text(txt,encoding='utf-8')
     if config.policy=='adaptive_speed':
         from ddevsim.strategies.shallow_press.adaptive_speed import AdaptiveSpeedStrategy
-        strategy=AdaptiveSpeedStrategy()
+        if a.use_tandem:
+            from ddevsim.strategies.shallow_press.lip_preview import PreviewStrategy
+            strategy=PreviewStrategy(a.lip_preview)
+        else:
+            strategy=AdaptiveSpeedStrategy()
     elif config.policy == 'fixed_speed':
         from ddevsim.strategies.shallow_press.fixed_speed import FixedSpeedStrategy
         strategy = FixedSpeedStrategy()
@@ -360,6 +390,10 @@ def execute_run(a,config,case,run,capture):
         'vehicle_profiles/transformations.py','runtime/contracts.py','runtime/run_workspace.py')]
     if engineering:
         sources += [ROOT/'src/ddevsim/vehicle_profiles'/n for n in ('engineering.py','mf52.py')]
+    if a.use_tandem:
+        folder=ROOT/'src/ddevsim/strategies/shallow_press'
+        sources.extend([folder/'lip_preview.py',*sorted((folder/'tandem').glob('*.py'))])
+        manifest['lip_preview']=a.lip_preview
     code={str(f.relative_to(ROOT)):sha256_file(f) for f in sources}
     for f in sources:
         dest=run/'source'/f.relative_to(ROOT); dest.parent.mkdir(parents=True,exist_ok=True); dest.write_bytes(f.read_bytes())
@@ -378,13 +412,18 @@ def execute_run(a,config,case,run,capture):
         return u
     coast_started=[None]
     callback_road=None
-    if a.road_callback!='none':
+    if a.road_callback!='none' or a.use_tandem:
         from ddevsim.strategies.shallow_press.road_callback import CallbackRoad
         from ddevsim.solver_api import parse_simfile
         libraries=set(re.findall(r'(?m)^EXTERNAL_TIRE_MODULE_DLL (.+)$',(run/'model/run_all.par').read_text(encoding='utf-8')))
         if len(libraries)!=1:raise ValueError('one external tire wrapper required')
-        callback_road=CallbackRoad(manifest['export_names'],asdict(case.geometry),
-            Path(parse_simfile(run/'model/simfile.sim')['DLLFILE']),Path(next(iter(libraries)).strip()),a.road_callback)
+        args=(manifest['export_names'],asdict(case.geometry),
+              Path(parse_simfile(run/'model/simfile.sim')['DLLFILE']),Path(next(iter(libraries)).strip()))
+        if a.use_tandem:
+            from ddevsim.strategies.shallow_press.tandem.interface import TandemRoad
+            callback_road=TandemRoad(*args,model.read_text(encoding='utf-8'))
+        else:
+            callback_road=CallbackRoad(*args,a.road_callback)
     def command(t,exports):
         if callback_road is not None:
             callback_road.update(t,exports);callback_road.install()
@@ -448,6 +487,10 @@ def execute_run(a,config,case,run,capture):
             result['criteria']['contact_callback_interface']=callback_record['interface_valid']
             result['simulation_pass']=result['simulation_pass'] and callback_record['interface_valid']
             manifest['contact_callback']=callback_record
+            if a.use_tandem:
+                result['lip_preview']=a.lip_preview
+                if not callback_record['interface_valid']:
+                    result.update(status='FAIL',simulation_pass=False)
         if a.model_diagnostic or a.mf52_operating_mode!=3114 or a.contact_length_m or a.tyre_low_speed_m_s is not None or a.road_callback!='none':
             result=model_diagnostic_result(result)
         result.update(strategy_id='shallow_press',native=native,scene=asdict(case.geometry),config=asdict(config),
@@ -461,7 +504,8 @@ def execute_run(a,config,case,run,capture):
                 manifest['engineering'] = result['engineering'] = data
                 if aligned_capture:
                     manifest['aligned_training']['engineering'] = data
-                    manifest['aligned_training']['same_dynamics_as_wheel_lift'] = data['profile']=='e1'
+                    manifest['aligned_training']['same_dynamics_as_wheel_lift'] = data['profile']=='e1' and not a.use_tandem
+                    manifest['aligned_training']['same_actuators_as_wheel_lift'] = data['profile']=='e1'
                 result['criteria']['engineering'] = data['passed']
                 if not data['passed']:
                     result.update(status='FAIL', simulation_pass=False)

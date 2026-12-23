@@ -16,7 +16,7 @@ from ddevsim.runtime.run_workspace import run_output_path, sha256_file, validate
 from ddevsim.strategies.shallow_press.aligned_capture import CHANNELS_SHA256, VEHICLE_SHA256, channels_digest
 
 
-DEFAULT_REMOTE = "/home/ps/wangxiang/ddev-dynamics/datasets/raw/shallow_press_mf52_e1_50hz"
+DEFAULT_REMOTE = "/home/ps/wangxiang/ddev-dynamics/datasets/raw/shallow_press_tandem_3114_v1_e1_50hz"
 
 
 def read(path):
@@ -78,7 +78,7 @@ def load_jobs(plan_path, batch_id):
                       scope_sha256=scope_sha,
                       controller_sha256=config_sha, source_sha256=source.hexdigest(),
                       tire_model=scope["tire_model"], tire_sha256=scope["tire_sha256"],
-                      plant_recipe_sha256=scope["plant_recipe_sha256"])
+                      contact_revision=scope["contact_revision"], plant_recipe_sha256=scope["plant_recipe_sha256"])
 
 
 def collect_one(job, previous, identity, args, batch):
@@ -124,7 +124,11 @@ def collect_one(job, previous, identity, args, batch):
             aligned.get("tire_model") != identity["tire_model"] or
             aligned.get("tire_sha256") != identity["tire_sha256"] or
             aligned.get("plant_recipe_sha256") != identity["plant_recipe_sha256"] or
-            aligned.get("same_dynamics_as_wheel_lift") is not True or
+            aligned.get("same_dynamics_as_wheel_lift") is not False or
+            aligned.get("same_actuators_as_wheel_lift") is not True or
+            aligned.get("contact_revision") != identity["contact_revision"] or
+            result.get("contact_callback", {}).get("interface_valid") is not True or
+            result.get("contact_callback", {}).get("mode") != "tandem" or
             aligned.get("engineering", {}).get("profile") != "e1" or
             aligned["engineering"] != result.get("engineering") or
             not aligned["engineering"].get("passed") or
@@ -267,15 +271,15 @@ def main():
     parser.add_argument("--local-only", action="store_true", help="collect without uploading")
     parser.add_argument("--sync-only", action="store_true", help="upload completed local captures without starting solvers")
     parser.add_argument("--ssh-host", default=os.getenv("DDEV_DYNAMICS_SSH_HOST", "ddev-pi"))
-    parser.add_argument("--remote-dir", default=os.getenv("DDEV_SHALLOW_E1_REMOTE_DIR", DEFAULT_REMOTE))
+    parser.add_argument("--remote-dir", default=os.getenv("DDEV_SHALLOW_TANDEM_REMOTE_DIR", DEFAULT_REMOTE))
     parser.add_argument("--remote-python", default=os.getenv("DDEV_LIFT_REMOTE_PYTHON", "python3"))
     args = parser.parse_args()
     if args.workers < 1 or (args.limit is not None and args.limit < 1):
         parser.error("workers and limit must be positive")
     if args.sync_only and (not args.execute or args.local_only):
         parser.error('--sync-only requires --execute and cannot be combined with --local-only')
-    if args.remote_dir.rstrip("/").rsplit("/", 1)[-1] in {"wheel_lift_50hz", "shallow_press_50hz"}:
-        parser.error("MF52 shallow data requires a separate remote directory")
+    if args.remote_dir.rstrip("/").rsplit("/", 1)[-1] in {"wheel_lift_50hz", "shallow_press_50hz", "shallow_press_mf52_e1_50hz"}:
+        parser.error("Tandem shallow data requires a separate remote directory")
     jobs, identity = load_jobs(args.plan.resolve(), args.batch_id)
     if not args.execute:
         selected = jobs[:args.limit] if args.limit else jobs
