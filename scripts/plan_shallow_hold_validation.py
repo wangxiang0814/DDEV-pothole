@@ -19,10 +19,9 @@ SPEED_BANDS = {
 }
 
 
-def design(seed=SEED):
+def design(seed=SEED, *, n=5):
     rng = np.random.default_rng(seed)
     result = {}
-    n = 5
     for wide in (False, True):
         maximum = limits()["wide_max_depth_cm" if wide else "single_max_depth_cm"]
         rows = lhs(n, rng, [], wide=wide, maximum=maximum)
