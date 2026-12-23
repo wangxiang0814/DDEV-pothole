@@ -1,0 +1,860 @@
+{
+  "seed": 531769,
+  "commit": "dfb284ec58503e90e8e5d76a081c1f13e6d5c39e",
+  "contact": {
+    "contact_revision": "shallow_tandem_3114_v1",
+    "geometry": {
+      "a": 0.21,
+      "b": 0.16768060836501897,
+      "c": 2.0,
+      "du": 0.005,
+      "L": 0.178,
+      "width": 0.125,
+      "strips": 5,
+      "weights": [],
+      "R": 0.263
+    },
+    "road_callback": "tandem",
+    "physical_road_geometry_changed": false,
+    "contact_wrapper": "VS_STI_2019_0",
+    "operating_mode": 3114
+  },
+  "episodes": [
+    {
+      "strategy": "wheel_lift",
+      "status": "PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 2750768,
+      "time_s": 85.96150000022843,
+      "result_sha256": "fae008082b78e22b8ad75d0a9b650417354f83bd52908e0ddc145112774b589a",
+      "trajectory_sha256": "e9ee83ce2bbe66d596215df5fb65c3f29561cffe3ba97c044dda3c0e91ed3240",
+      "samples": 4298,
+      "lip_peak_n": {
+        "FR": 0.0,
+        "RR": 0.0
+      },
+      "hub_clearance_m": [
+        0.12123674200000001,
+        0.14019643199999998
+      ],
+      "min_support_n": 709.9765132713298,
+      "lateral_m": 0.01342712604306454,
+      "id": "D01",
+      "side": "right",
+      "geometry": [
+        58,
+        90,
+        19,
+        5,
+        11
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "rear_min_zmp_lambda": 0.05777222318673309,
+      "rear_min_com_lambda": 0.08951898445501913
+    },
+    {
+      "strategy": "shallow_press",
+      "status": "SIMULATION_PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 1280000,
+      "time_s": 40.0,
+      "result_sha256": "16cea834e55dd8797b431e09ae8528c4c0083a7464850d4a170d76f733d3f362",
+      "trajectory_sha256": "df65e543fc353a311e9e5bbb5cb3d403368e0876992f4e4c0df444a7c5ac55a6",
+      "samples": 2000,
+      "peak_loaded_speed_error_m_s": 0.06984295163775367,
+      "lateral_m": 0.0030836251593499998,
+      "mean_crossing_kph": 6.689492834139897,
+      "min_exit_kph": 6.64955841,
+      "peak_az_10ms_m_s2": 1.2381876522441633,
+      "eligible": true,
+      "id": "S01",
+      "side": "left_track",
+      "geometry": [
+        56,
+        86,
+        1,
+        -11,
+        10
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "cruise_kph": 6.622,
+      "ref_mean_kph": 6.621952354508,
+      "tracking_mae_kph": 0.07184661264662665,
+      "tracking_p95_kph": 0.1422031358813696,
+      "crossing_std_kph": 0.051282481640481915,
+      "az_rms_m_s2": 0.3014609178991264,
+      "longest_loss_s": 0.0,
+      "pause_s": 0.0,
+      "roll_deg": 0.351467347,
+      "pitch_deg": 0.575726769,
+      "peak_load_ratio": 1.3344687283060714
+    },
+    {
+      "strategy": "wheel_lift",
+      "status": "PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 2862768,
+      "time_s": 89.46150000024514,
+      "result_sha256": "e9a0d83aa2ad19424c884b946e1a6a72c730cb8d6a44eaa484f3150ca0c8673a",
+      "trajectory_sha256": "0ef1dffcaa04d08884c46d76018e3bfa47d1b9b745d8ce4269d506fe2d038f2c",
+      "samples": 4473,
+      "lip_peak_n": {
+        "FL": 0.0,
+        "RL": 0.0
+      },
+      "hub_clearance_m": [
+        0.24585284200000002,
+        0.28800667699999993
+      ],
+      "min_support_n": 767.9934983919434,
+      "lateral_m": 0.01942929917487833,
+      "id": "D02",
+      "side": "left",
+      "geometry": [
+        74,
+        87,
+        30,
+        7,
+        10
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "rear_min_zmp_lambda": 0.06573738841516501,
+      "rear_min_com_lambda": 0.10367220094391524
+    },
+    {
+      "strategy": "shallow_press",
+      "status": "SIMULATION_PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 1280000,
+      "time_s": 40.0,
+      "result_sha256": "efe7d4cb3f3cdbf46ec985a477ec141db16fe46160550a8a8e67e50283d12928",
+      "trajectory_sha256": "8532a114a4b869bee0a9f50f54647aadefb6c65371728d7e3317d3ba898068b8",
+      "samples": 2000,
+      "peak_loaded_speed_error_m_s": 0.2094924948989778,
+      "lateral_m": 0.000924238700855,
+      "mean_crossing_kph": 8.389467376548312,
+      "min_exit_kph": 8.29728365,
+      "peak_az_10ms_m_s2": 4.609359275964789,
+      "eligible": true,
+      "id": "S02",
+      "side": "wide",
+      "geometry": [
+        98,
+        187,
+        2,
+        3,
+        13
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "cruise_kph": 8.382,
+      "ref_mean_kph": 8.38192287883249,
+      "tracking_mae_kph": 0.04414357118523239,
+      "tracking_p95_kph": 0.08029038497967499,
+      "crossing_std_kph": 0.0505226793698865,
+      "az_rms_m_s2": 1.3829806740427726,
+      "longest_loss_s": 0.0,
+      "pause_s": 0.0,
+      "roll_deg": 0.00312466094,
+      "pitch_deg": 0.93721704,
+      "peak_load_ratio": 2.0987296676816602
+    },
+    {
+      "strategy": "wheel_lift",
+      "status": "PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 2807088,
+      "time_s": 87.72150000023683,
+      "result_sha256": "dfba258b72cf0adcafe3145744c7b2a46e57e3eb1acccff0e71380d2aea84d25",
+      "trajectory_sha256": "1413166215dde972ce9d51afa60562d239bbf5b66be6124e6bbd17e85959cfcf",
+      "samples": 4386,
+      "lip_peak_n": {
+        "FR": 0.0,
+        "RR": 0.0
+      },
+      "hub_clearance_m": [
+        0.060344112000000005,
+        0.07565379
+      ],
+      "min_support_n": 685.7070921937647,
+      "lateral_m": 0.013444901145177298,
+      "id": "D03",
+      "side": "right",
+      "geometry": [
+        91,
+        80,
+        14,
+        -1,
+        13
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "rear_min_zmp_lambda": 0.05367748604772466,
+      "rear_min_com_lambda": 0.0860797557089289
+    },
+    {
+      "strategy": "shallow_press",
+      "status": "SIMULATION_PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 1280000,
+      "time_s": 40.0,
+      "result_sha256": "533b4f4da29ed473b58e59b8f51b4033d7c27d784d2dbf8762a79ca53602aea2",
+      "trajectory_sha256": "df8f3afd3a72aacc7b803548017cfd82aebe9faab05dc7b4e9be3af963c22721",
+      "samples": 2000,
+      "peak_loaded_speed_error_m_s": 0.2824788167294934,
+      "lateral_m": 0.00383237909935,
+      "mean_crossing_kph": 6.689291070141916,
+      "min_exit_kph": 6.63850202,
+      "peak_az_10ms_m_s2": 2.025205897895388,
+      "eligible": true,
+      "id": "S03",
+      "side": "right_track",
+      "geometry": [
+        64,
+        59,
+        2,
+        5,
+        12
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "cruise_kph": 6.622,
+      "ref_mean_kph": 6.621994963485453,
+      "tracking_mae_kph": 0.07072879521955505,
+      "tracking_p95_kph": 0.1354825981014372,
+      "crossing_std_kph": 0.047915866386812084,
+      "az_rms_m_s2": 0.5132686947400936,
+      "longest_loss_s": 0.0,
+      "pause_s": 0.0,
+      "roll_deg": 0.639817862,
+      "pitch_deg": 0.700221565,
+      "peak_load_ratio": 1.5937878381385797
+    },
+    {
+      "strategy": "wheel_lift",
+      "status": "PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 2807088,
+      "time_s": 87.72150000023683,
+      "result_sha256": "857dfa18510762b1f6a2312fb5cc53b02e2f1cfa316bfbb3aae50c77c1f742da",
+      "trajectory_sha256": "d4e7a97a5d4fbe12c321df6ce488fee6755cb38241aa63f32baf09af56098279",
+      "samples": 4386,
+      "lip_peak_n": {
+        "FL": 0.0,
+        "RL": 0.0
+      },
+      "hub_clearance_m": [
+        0.023920936999999975,
+        0.044421149999999965
+      ],
+      "min_support_n": 707.8379471084362,
+      "lateral_m": 0.013387469253944167,
+      "id": "D04",
+      "side": "left",
+      "geometry": [
+        51,
+        96,
+        10,
+        -9,
+        13
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "rear_min_zmp_lambda": 0.05640054778712376,
+      "rear_min_com_lambda": 0.08855822457590645
+    },
+    {
+      "strategy": "shallow_press",
+      "status": "SIMULATION_PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 1280000,
+      "time_s": 40.0,
+      "result_sha256": "6a5b68b28796e7aae377665e32694238eb185c6487865b7dc613807504f610e5",
+      "trajectory_sha256": "1c399b20cba61e5c10189760cde4b1f06c4fc9b6d0c6434e822815041bfb7f34",
+      "samples": 2000,
+      "peak_loaded_speed_error_m_s": 0.26220960394005666,
+      "lateral_m": 0.000653877224745,
+      "mean_crossing_kph": 2.6496333800655867,
+      "min_exit_kph": 2.41912308,
+      "peak_az_10ms_m_s2": 3.5025455376942283,
+      "eligible": true,
+      "id": "S04",
+      "side": "wide",
+      "geometry": [
+        79,
+        205,
+        3,
+        -4,
+        11
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "cruise_kph": 4.928,
+      "ref_mean_kph": 2.659890562682011,
+      "tracking_mae_kph": 0.058537156573445645,
+      "tracking_p95_kph": 0.2091131414662693,
+      "crossing_std_kph": 0.0829550522279837,
+      "az_rms_m_s2": 0.6977457729166031,
+      "longest_loss_s": 0.0,
+      "pause_s": 0.0,
+      "roll_deg": 0.0008940737710000001,
+      "pitch_deg": 1.3941390200000001,
+      "peak_load_ratio": 1.8147000227384453
+    },
+    {
+      "strategy": "wheel_lift",
+      "status": "PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 3115568,
+      "time_s": 97.36150000028286,
+      "result_sha256": "e8e32f8ea912be1028f7337829966fa51b4fb3417c7e30180ef3779d77e37ac7",
+      "trajectory_sha256": "c777edade3900bd0c0ff01c6ad679c2a9d7c5161665d14f38a795acdc16f5ccc",
+      "samples": 4868,
+      "lip_peak_n": {
+        "FR": 0.0,
+        "RR": 0.0
+      },
+      "hub_clearance_m": [
+        0.38329293200000003,
+        0.39509528699999996
+      ],
+      "min_support_n": 1033.7164364628316,
+      "lateral_m": 0.0404263447471215,
+      "id": "D05",
+      "side": "right",
+      "geometry": [
+        87,
+        50,
+        37,
+        -4,
+        14
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "rear_min_zmp_lambda": 0.07759574106640392,
+      "rear_min_com_lambda": 0.11900941939577009
+    },
+    {
+      "strategy": "shallow_press",
+      "status": "SIMULATION_PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 1632000,
+      "time_s": 51.0,
+      "result_sha256": "3caa2dcfb1c0b6244383cc5a886875dd0bbdef51e012d58e14fd8661a2503b38",
+      "trajectory_sha256": "ab2b466e6b2aa9a35f632118ec808bbb1aae4ea446e4a6fc6f711cb29f265544",
+      "samples": 2550,
+      "peak_loaded_speed_error_m_s": 0.19676396409925012,
+      "lateral_m": 0.007514721289545,
+      "mean_crossing_kph": 0.913143483087709,
+      "min_exit_kph": 0.730474469,
+      "peak_az_10ms_m_s2": 1.3456713757896301,
+      "eligible": true,
+      "id": "S05",
+      "side": "left_track",
+      "geometry": [
+        83,
+        65,
+        6,
+        -6,
+        13
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "cruise_kph": 3.25,
+      "ref_mean_kph": 0.9515323709197285,
+      "tracking_mae_kph": 0.08627908821774224,
+      "tracking_p95_kph": 0.43750388187761047,
+      "crossing_std_kph": 0.10573535949160001,
+      "az_rms_m_s2": 0.15717486892081609,
+      "longest_loss_s": 0.0,
+      "pause_s": 0.0,
+      "roll_deg": 2.01915114,
+      "pitch_deg": 0.933164875,
+      "peak_load_ratio": 1.462170775933983
+    },
+    {
+      "strategy": "wheel_lift",
+      "status": "PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 2865328,
+      "time_s": 89.54150000024552,
+      "result_sha256": "8f01e8e0e32e6642cc98e6ae5e4257bebe080e0b762b369ffc61c8d7b58fb66c",
+      "trajectory_sha256": "ccb0ba4df9c4764dcd0e50f33bb0b0710b77d3266c35c63f82578bfc1f74b8b7",
+      "samples": 4477,
+      "lip_peak_n": {
+        "FL": 0.0,
+        "RL": 0.0
+      },
+      "hub_clearance_m": [
+        0.187094916,
+        0.191616664
+      ],
+      "min_support_n": 694.9931082735561,
+      "lateral_m": 0.013344004903270017,
+      "id": "D06",
+      "side": "left",
+      "geometry": [
+        63,
+        59,
+        25,
+        -8,
+        15
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "rear_min_zmp_lambda": 0.05762232140674219,
+      "rear_min_com_lambda": 0.08965123334327062
+    },
+    {
+      "strategy": "shallow_press",
+      "status": "SIMULATION_PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 1280000,
+      "time_s": 40.0,
+      "result_sha256": "7ef832957641d8d3b9535f2550eb5eae5ff4de3bd5c8b87b4e380aff7200bf24",
+      "trajectory_sha256": "3dc2f629f349fe389a656cbb37882e78b8e61fbb391628fa03ee9564fbee9edc",
+      "samples": 2000,
+      "peak_loaded_speed_error_m_s": 0.3119568518422462,
+      "lateral_m": 0.0006606321801600001,
+      "mean_crossing_kph": 2.0372320979431766,
+      "min_exit_kph": 1.9767201,
+      "peak_az_10ms_m_s2": 3.4610521817816005,
+      "eligible": true,
+      "id": "S06",
+      "side": "wide",
+      "geometry": [
+        72,
+        180,
+        4,
+        6,
+        15
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "cruise_kph": 4.617,
+      "ref_mean_kph": 2.000878882255697,
+      "tracking_mae_kph": 0.07927008144741143,
+      "tracking_p95_kph": 0.3090939678581675,
+      "crossing_std_kph": 0.09923429939786575,
+      "az_rms_m_s2": 0.5922942641859893,
+      "longest_loss_s": 0.0,
+      "pause_s": 0.0,
+      "roll_deg": 0.00111697674,
+      "pitch_deg": 1.60265873,
+      "peak_load_ratio": 1.806921177437248
+    },
+    {
+      "strategy": "wheel_lift",
+      "status": "PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 2995248,
+      "time_s": 93.6015000002649,
+      "result_sha256": "e41e530852cffa210c4d9934f7e0fac1f92879a0f453228e2e17ccb945f06f2b",
+      "trajectory_sha256": "6d7de600ca4cc94305e07f7ae4907f7f4d102f66104b1331cffa9422cc4e72f9",
+      "samples": 4680,
+      "lip_peak_n": {
+        "FR": 0.0,
+        "RR": 0.0
+      },
+      "hub_clearance_m": [
+        0.34720965000000004,
+        0.366751343
+      ],
+      "min_support_n": 939.0096933734293,
+      "lateral_m": 0.03295185641691731,
+      "id": "D07",
+      "side": "right",
+      "geometry": [
+        99,
+        63,
+        33,
+        11,
+        11
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "rear_min_zmp_lambda": 0.0708184474456659,
+      "rear_min_com_lambda": 0.11115538579554378
+    },
+    {
+      "strategy": "shallow_press",
+      "status": "SIMULATION_PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 1792000,
+      "time_s": 56.0,
+      "result_sha256": "efdb8fa2414f42860b8a5dec29176fe85ff7a6bf16887bb202e497a7042407c9",
+      "trajectory_sha256": "0bad4bdce8893df87f98693d30724220bce8469ff2f5869d428686b79232b410",
+      "samples": 2800,
+      "peak_loaded_speed_error_m_s": 0.23986331366780966,
+      "lateral_m": 0.007298156789545,
+      "mean_crossing_kph": 0.8480350419260836,
+      "min_exit_kph": 0.771434663,
+      "peak_az_10ms_m_s2": 1.5018317054709298,
+      "eligible": true,
+      "id": "S07",
+      "side": "right_track",
+      "geometry": [
+        96,
+        99,
+        7,
+        4,
+        15
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "cruise_kph": 3.25,
+      "ref_mean_kph": 0.8741042964079279,
+      "tracking_mae_kph": 0.08937362593814756,
+      "tracking_p95_kph": 0.4678541383291747,
+      "crossing_std_kph": 0.1147461850499647,
+      "az_rms_m_s2": 0.14875490441102604,
+      "longest_loss_s": 0.0,
+      "pause_s": 0.0,
+      "roll_deg": 2.26920951,
+      "pitch_deg": 0.993731632,
+      "peak_load_ratio": 1.507737847123601
+    },
+    {
+      "strategy": "wheel_lift",
+      "status": "PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 2784688,
+      "time_s": 87.02150000023349,
+      "result_sha256": "3ad84893af426f028390e625a48084d252b74f3bb6ab7454dc896868536ef7af",
+      "trajectory_sha256": "145625530fe9e690449964d2bad0d3248f6aa224059fe79f6ec6e356bd7a1125",
+      "samples": 4351,
+      "lip_peak_n": {
+        "FL": 0.0,
+        "RL": 0.0
+      },
+      "hub_clearance_m": [
+        0.15653120999999998,
+        0.16960231999999997
+      ],
+      "min_support_n": 706.2301561029504,
+      "lateral_m": 0.013393496929452743,
+      "id": "D08",
+      "side": "left",
+      "geometry": [
+        75,
+        74,
+        22,
+        13,
+        12
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "rear_min_zmp_lambda": 0.058255614067714935,
+      "rear_min_com_lambda": 0.08944462668493972
+    },
+    {
+      "strategy": "shallow_press",
+      "status": "SIMULATION_PASS",
+      "vehicle_key": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "queries": 1408000,
+      "time_s": 44.0,
+      "result_sha256": "12021a4bdd335aa3d61ca14f96a43eef09c4530c69bfeea40d2903e677b3f6ba",
+      "trajectory_sha256": "60fe96874a0e7bf4f0c1232f83e5a5f377c16d2bea35c5de0aab9aedb1cc53c5",
+      "samples": 2200,
+      "peak_loaded_speed_error_m_s": 0.2304084472815966,
+      "lateral_m": 0.000698367898505,
+      "mean_crossing_kph": 1.037965574757817,
+      "min_exit_kph": 0.886770842,
+      "peak_az_10ms_m_s2": 3.044052386423405,
+      "eligible": true,
+      "id": "S08",
+      "side": "wide",
+      "geometry": [
+        60,
+        197,
+        5,
+        -13,
+        11
+      ],
+      "native_step_s": 0.0005,
+      "sample_period_s": 0.02,
+      "cruise_kph": 4.072,
+      "ref_mean_kph": 1.049577410721801,
+      "tracking_mae_kph": 0.11526965739721308,
+      "tracking_p95_kph": 0.6804537729040129,
+      "crossing_std_kph": 0.15460884005965786,
+      "az_rms_m_s2": 0.32557153082726703,
+      "longest_loss_s": 0.0,
+      "pause_s": 0.0,
+      "roll_deg": 0.00193776397,
+      "pitch_deg": 1.74803869,
+      "peak_load_ratio": 1.6540058199955994
+    }
+  ],
+  "overlap_check": {
+    "previous_readable": 787,
+    "unique_reference_scenes": 652,
+    "overlap": []
+  },
+  "receiver": {
+    "wheel_lift": {
+      "sha256": "e9ee83ce2bbe66d596215df5fb65c3f29561cffe3ba97c044dda3c0e91ed3240",
+      "samples": 4298,
+      "windows": 4174,
+      "episode_id": "lift_v5_r5ind1_D01",
+      "local": "r5ind1_D01",
+      "shapes": {
+        "state": [
+          26,
+          23
+        ],
+        "history_action": [
+          25,
+          9
+        ],
+        "pit": [
+          7
+        ],
+        "future_action": [
+          100,
+          9
+        ],
+        "target": [
+          100,
+          18
+        ],
+        "tau": [
+          100,
+          1
+        ]
+      },
+      "labels": {
+        "stage": [
+          "approach",
+          "front",
+          "rear"
+        ],
+        "phase": [
+          "APPROACH_BRAKE",
+          "APPROACH_DRIVE",
+          "COMPLETE",
+          "CRAWL",
+          "HOLD",
+          "INIT_SETTLE",
+          "LIFTING",
+          "LOWERING",
+          "POSTURE",
+          "PRELOAD",
+          "PRELOAD_SHIFT",
+          "RETURN",
+          "RETURN_TO_FOUR_WHEEL",
+          "SETTLE",
+          "STOP",
+          "THREE_WHEEL_HOLD"
+        ],
+        "wheel": [
+          "",
+          "FR",
+          "RR"
+        ]
+      },
+      "stored": "stored",
+      "repeat": "duplicate",
+      "rejected": [
+        "server episode ID already contains different data",
+        "payload digest mismatch",
+        "payload digest mismatch"
+      ],
+      "integrity": true
+    },
+    "shallow_press": {
+      "sha256": "df65e543fc353a311e9e5bbb5cb3d403368e0876992f4e4c0df444a7c5ac55a6",
+      "samples": 2000,
+      "windows": 1876,
+      "episode_id": "shallow_mf52_prod_v2_r5_r5ind1_S01",
+      "local": "r5ind1_S01",
+      "shapes": {
+        "state": [
+          26,
+          23
+        ],
+        "history_action": [
+          25,
+          9
+        ],
+        "pit": [
+          7
+        ],
+        "future_action": [
+          100,
+          9
+        ],
+        "target": [
+          100,
+          18
+        ],
+        "tau": [
+          100,
+          1
+        ]
+      },
+      "labels": {
+        "stage": [
+          "approach",
+          "front",
+          "rear"
+        ],
+        "phase": [
+          "APPROACH",
+          "BOTTOM",
+          "CLIMB",
+          "COMPLETE",
+          "ENTRY",
+          "PREPARE",
+          "RECOVERY",
+          "RUNOUT",
+          "STOPPING"
+        ],
+        "wheel": [
+          "",
+          "FL",
+          "RL"
+        ]
+      },
+      "stored": "stored",
+      "repeat": "duplicate",
+      "rejected": [
+        "server episode ID already contains different data",
+        "payload digest mismatch",
+        "payload digest mismatch"
+      ],
+      "integrity": true
+    },
+    "wide": {
+      "sha256": "1c399b20cba61e5c10189760cde4b1f06c4fc9b6d0c6434e822815041bfb7f34",
+      "samples": 2000,
+      "windows": 1876,
+      "episode_id": "shallow_mf52_prod_v2_r5_r5ind1_S04",
+      "local": "r5ind1_S04",
+      "shapes": {
+        "state": [
+          26,
+          23
+        ],
+        "history_action": [
+          25,
+          9
+        ],
+        "pit": [
+          7
+        ],
+        "future_action": [
+          100,
+          9
+        ],
+        "target": [
+          100,
+          18
+        ],
+        "tau": [
+          100,
+          1
+        ]
+      },
+      "labels": {
+        "stage": [
+          "approach",
+          "front",
+          "rear"
+        ],
+        "phase": [
+          "APPROACH",
+          "BOTTOM",
+          "CLIMB",
+          "COMPLETE",
+          "ENTRY",
+          "PREPARE",
+          "RECOVERY",
+          "RUNOUT",
+          "STOPPING"
+        ],
+        "wheel": [
+          ""
+        ]
+      },
+      "stored": "stored",
+      "repeat": "duplicate",
+      "rejected": [
+        "server episode ID already contains different data",
+        "payload digest mismatch",
+        "payload digest mismatch"
+      ],
+      "integrity": true
+    },
+    "legacy": {
+      "synthetic": true,
+      "stored": {
+        "status": "stored",
+        "episode_id": "r5_probe",
+        "sha256": "f04b255c9b33dba4ad1e4679e14881b22dcf303315362a189e91a653b10c2cb6",
+        "samples": 2,
+        "bytes": 21048
+      },
+      "repeat": "duplicate",
+      "rejected": [
+        "payload SHA256 mismatch",
+        "episode ID collision"
+      ],
+      "keys": [
+        "actions_commanded_si",
+        "state_after_native",
+        "state_before_native",
+        "t0_s",
+        "t1_s"
+      ]
+    }
+  },
+  "discovery": {
+    "wheel_lift": {
+      "discovered": 1,
+      "validated": 1,
+      "mission_pass": 1,
+      "full_quality_pass": 1,
+      "windows": 4174,
+      "failed": 0,
+      "skipped": 0
+    },
+    "shallow_press": {
+      "discovered": 1,
+      "validated": 1,
+      "mission_pass": 1,
+      "full_quality_pass": 1,
+      "windows": 1876,
+      "failed": 0,
+      "skipped": 0
+    },
+    "wide": {
+      "discovered": 1,
+      "validated": 1,
+      "mission_pass": 1,
+      "full_quality_pass": 1,
+      "windows": 1876,
+      "failed": 0,
+      "skipped": 0
+    }
+  }
+}
