@@ -10,7 +10,7 @@ import sys
 import time
 
 from plan_shallow_press_batch import CONFIG, ROOT, SCOPE, case_args, geometry_depth_limit, limits
-from ddevsim.dynamics_data.lift_upload import upload
+from ddevsim.dynamics_data.lift_upload import remote_episode_id, upload
 from ddevsim.scenarios.approach import DRY_ROAD_FRICTION
 from ddevsim.runtime.run_workspace import run_output_path, sha256_file, validate_identifier
 from ddevsim.strategies.shallow_press.aligned_capture import CHANNELS_SHA256, VEHICLE_SHA256, channels_digest
@@ -157,6 +157,7 @@ def collect_one(job, previous, identity, args, batch):
                     batch_source_sha256=identity["source_sha256"])
     write(output / "training_batch_metadata.json", metadata)
     entry.update(local=str(output), local_sha256=digest, samples=metadata["samples"],
+                 remote_episode_id=remote_episode_id(episode, "shallow_press"),
                  mission_pass=metadata["mission_pass"], imitation_trainable=metadata["imitation_trainable"],
                  task_status=metadata["task_status"], duration_s=result["native"]["final_time_s"],
                  wall_s=round(time.monotonic() - started, 2))
@@ -176,6 +177,9 @@ def sync_one(output, entry, args):
 
 def has_receipt(entry, args):
     return (entry.get("uploaded_to") == [args.ssh_host, args.remote_dir] and
+            entry.get("ack", {}).get("status") in ("stored", "duplicate") and
+            bool(entry.get("local_sha256")) and bool(entry.get("remote_episode_id")) and
+            entry.get("ack", {}).get("episode_id") == entry.get("remote_episode_id") and
             entry.get("ack", {}).get("sha256") == entry.get("local_sha256"))
 
 

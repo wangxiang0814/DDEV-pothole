@@ -14,7 +14,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from assess_lift_mission import assess
-from ddevsim.dynamics_data.lift_upload import upload
+from ddevsim.dynamics_data.lift_upload import remote_episode_id, upload
 from ddevsim.dynamics_data.lift_training import validate_release_capture
 from ddevsim.runtime.run_workspace import run_output_path, sha256_file, validate_identifier
 
@@ -155,6 +155,14 @@ def main():
         return collect(args, jobs, identity, legacy_source, batch)
 
 
+def has_receipt(entry, episode_id, destination):
+    ack = entry.get("ack") or {}
+    return (destination is not None and entry.get("uploaded_to") == destination
+            and ack.get("status") in ("stored", "duplicate")
+            and ack.get("episode_id") == remote_episode_id(episode_id, "wheel_lift")
+            and bool(entry.get("local_sha256")) and ack.get("sha256") == entry["local_sha256"])
+
+
 def collect(args, jobs, identity, legacy_source, batch):
     summary_path = batch / "training_batch.json"
     if summary_path.exists():
@@ -254,9 +262,7 @@ def collect(args, jobs, identity, legacy_source, batch):
             entry.update(imitation_trainable=metadata["imitation_trainable"], local_sha256=digest)
             write(output / "training_batch_metadata.json", metadata)
             write(summary_path, summary)
-            if destination is not None and (
-                    entry.get("uploaded_to") != destination or
-                    entry.get("ack", {}).get("sha256") != entry["local_sha256"]):
+            if destination is not None and not has_receipt(entry, episode_id, destination):
                 print(f"{prefix} uploading", flush=True)
                 entry["ack"] = upload(data, metadata, host=args.ssh_host, remote_dir=args.remote_dir,
                                       remote_python=args.remote_python)
@@ -278,14 +284,14 @@ def collect(args, jobs, identity, legacy_source, batch):
         entries = summary["episodes"].values()
         passed = sum(bool(e.get("mission_pass")) for e in entries)
         quality = sum(bool(e.get("imitation_trainable")) for e in entries)
-        synced = sum(bool(e.get("ack")) and e.get("uploaded_to") == destination for e in entries)
+        synced = sum(has_receipt(e, name, destination) for name, e in summary["episodes"].items())
         eta = elapsed / index * (len(selected) - index)
         print(f"  [{bar}] {index:>3}/{len(selected):<3}  "
               f"{index / len(selected):>6.1%}  |  Mission {passed:>3}  "
               f"Quality {quality:>3}  Synced {synced:>3}  |  "
               f"Elapsed {elapsed / 60:>6.1f}m  ETA {eta / 60:>6.1f}m", flush=True)
     complete = [entry for entry in summary["episodes"].values() if entry.get("samples")]
-    synced = sum(entry.get("uploaded_to") == destination and bool(entry.get("ack")) for entry in complete)
+    synced = sum(has_receipt(e, name, destination) for name, e in summary["episodes"].items() if e.get("samples"))
     print(f"Processed {len(selected)}/{len(jobs)}; captured {len(complete)}; "
           f"mission success {sum(e.get('mission_pass', False) for e in summary['episodes'].values())}; "
           f"trainable {sum(e['imitation_trainable'] for e in complete)}; "

@@ -62,7 +62,7 @@ def receive(stream, root):
             for name, array in arrays.items():
                 out.create_dataset(name, data=array, compression="gzip", shuffle=True)
             out.flush()
-        with temp.open("rb") as persisted:
+        with temp.open("r+b") as persisted:
             os.fsync(persisted.fileno())
         try:
             os.link(temp, target)
@@ -71,11 +71,14 @@ def receive(stream, root):
                 if prior.attrs["sha256"] != digest:
                     raise ValueError("episode ID collision")
             return dict(status="duplicate", episode_id=episode_id, sha256=digest, samples=n)
-        directory_fd = os.open(target_dir, os.O_RDONLY)
-        try:
-            os.fsync(directory_fd)
-        finally:
-            os.close(directory_fd)
+        # Windows cannot open a directory with os.open for fsync. The HDF5
+        # file is flushed before the atomic link on both platforms.
+        if os.name != "nt":
+            directory_fd = os.open(target_dir, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
     finally:
         if temp.exists():
             temp.unlink()

@@ -1,6 +1,7 @@
 """Persist a local training episode on the configured SSH host and verify its digest."""
 import hashlib
 import json
+import re
 import shlex
 import subprocess
 
@@ -61,7 +62,33 @@ finally:
 """
 
 
+# Prefixes are the discovery contract in the installed DeepONet reader.
+# The shallow v2 prefix labels its data format, R5 labels the contact baseline.
+_PREFIX = {"wheel_lift": "lift_v", "shallow_press": "shallow_mf52_prod_v2_"}
+_DEFAULT = {"wheel_lift": "lift_v5_", "shallow_press": "shallow_mf52_prod_v2_r5_"}
+
+
+def remote_episode_id(episode_id, strategy):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,95}", episode_id):
+        raise ValueError("invalid episode ID")
+    if episode_id.startswith(_PREFIX[strategy]):
+        return episode_id
+    proposed = _DEFAULT[strategy] + episode_id
+    if len(proposed) <= 96:
+        return proposed
+    return proposed[:63] + "_" + hashlib.sha256(episode_id.encode()).hexdigest()[:32]
+
+
+def remote_metadata(metadata):
+    local = metadata["episode_id"]
+    server = remote_episode_id(local, metadata["expert_strategy"])
+    if server == local:
+        return metadata
+    return dict(metadata, episode_id=server, local_episode_id=local)
+
+
 def upload(path, metadata, *, host, remote_dir, remote_python):
+    metadata = remote_metadata(metadata)
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     header = dict(metadata, sha256=digest, byte_count=len(data))

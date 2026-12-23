@@ -109,14 +109,14 @@ def test_transfer_allows_next_solver_to_start_and_resume_skips_ack(monkeypatch, 
     def fake_collect(job, previous, identity, args, batch):
         if job[0] == "second":
             next_solver.set()
-        return dict(previous, local_sha256=job[0], task_status="SIMULATION_PASS", samples=10,
+        return dict(previous, local_sha256=job[0], remote_episode_id=job[0], task_status="SIMULATION_PASS", samples=10,
                     imitation_trainable=True)
 
     def fake_sync(output, entry, args):
         assert next_solver.wait(5)
         digest = entry["local_sha256"]
         transferred.append(digest)
-        return dict(ack={"sha256": digest, "status": "stored"},
+        return dict(ack={"sha256": digest, "status": "stored", "episode_id": digest},
                     uploaded_to=[args.ssh_host, args.remote_dir])
 
     monkeypatch.setattr(collector, "collect_one", fake_collect)
