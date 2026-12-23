@@ -91,13 +91,21 @@ def test_comparison_requires_matching_controls(scripts):
         target_kph=2,
         controller="r6",
         vehicle="e1",
+        comparison_digest="same",
         crossing_mean_kph=2.0,
         az_rms_m_s2=0.7,
         az_10ms_peak_m_s2=2.0,
     )
     b = dict(a, id="p", passive=True, az_rms_m_s2=1.0)
     assert compare(a, b)["rms_reduction_pct"] == pytest.approx(30.0)
-    for key in ("scene", "target_kph", "vehicle", "controller", "case"):
+    for key in (
+        "scene",
+        "target_kph",
+        "vehicle",
+        "controller",
+        "case",
+        "comparison_digest",
+    ):
         with pytest.raises(ValueError):
             compare(a, dict(b, **{key: "wrong"}))
 
@@ -130,3 +138,12 @@ def test_passive_only_for_local_hold_comparisons(scripts, capsys):
         data["speed_selection"]["passive_reference"]
         and data["config"]["edge_speed_kph"] == 4.0
     )
+
+
+def test_both_wheel_descent_blend_only_above_50mm():
+    from ddevsim.strategies.shallow_press.speed_hold import wide_step_weight
+
+    assert wide_step_weight(0.05, 1.85) == 0.0
+    assert wide_step_weight(0.06, 0.85) == 0.0
+    assert wide_step_weight(0.055, 1.85) == pytest.approx(0.5)
+    assert wide_step_weight(0.06, 1.85) == pytest.approx(1.0)

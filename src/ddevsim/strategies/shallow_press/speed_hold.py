@@ -7,6 +7,11 @@ from .controller import WHEELS
 REVISION = "tandem_speed_hold_v4"
 
 
+def wide_step_weight(depth_m, width_m):
+    """Blend in extra preview for both-wheel drops over 50 mm only."""
+    return 0.0 if width_m < 1.7 else min(1.0, max(0.0, (depth_m - 0.05) / 0.01))
+
+
 def descent_moment(scene, config, x, nominal, reference):
     """Rolling work on the falling edge. Return a positive braking moment in N m.
 
@@ -22,6 +27,9 @@ def descent_moment(scene, config, x, nominal, reference):
     reach = (depth * (2.0 * radius - depth)) ** 0.5
     lead = 0.08 * x["Vx"]
     weight = min(1.0, max(0.0, (x["Vx"] / reference - 0.85) / 0.13))
+    # The simultaneous drop keeps accelerating the body until the contact
+    # patch reaches the lower level. Maintain braking through that instant.
+    step = wide_step_weight(depth, scene["width_m"])
     moment = 0.0
     for i, w in enumerate(WHEELS):
         if (
@@ -30,10 +38,10 @@ def descent_moment(scene, config, x, nominal, reference):
         ):
             continue
         station = x["X_" + w] + lead - scene["start_station_m"]
-        u = (station / reach - 0.68) / 0.48
+        u = (station / reach - (0.68 + 0.10 * step)) / 0.48
         if abs(u) < 1.0:
             moment += 0.44 * nominal[i] * radius * depth / reach * (1.0 - u * u) ** 2
-    return min(260.0, moment * severity * weight)
+    return min(260.0 + 95.0 * step, moment * severity * weight)
 
 
 class SpeedHoldStrategy(PreviewStrategy):

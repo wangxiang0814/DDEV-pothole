@@ -249,7 +249,14 @@ def main(argv=None):
         a.contact_recipe=recipe()
         a.lip_preview=asdict(tuning(a.case,a.depth_m))
         if a.hold_speed_kph is not None:
+            from ddevsim.strategies.shallow_press.speed_hold import wide_step_weight
+            step = wide_step_weight(a.depth_m,width)
             a.lip_preview['gain'] *= a.speed_selection.get('lip_gain_scale',1.)
+            if step:
+                # Reserve torque slew before both tires climb the far lip.
+                a.lip_preview['lead_s'] += .055*step
+                a.lip_preview['gain'] *= 1.+.08*step
+                a.speed_selection['controller_revision'] += '_wide1'
         if abs(round(a.duration_s/a.step_s)*a.step_s-a.duration_s)>1e-8:
             p.error('duration must align with the solver step')
     if a.dry_run:

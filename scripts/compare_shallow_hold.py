@@ -1,12 +1,39 @@
 """Audit command-matched active/passive runs on the same R5 plant, without uploading."""
 
 import argparse
+import copy
+import hashlib
 import json
 from pathlib import Path
 import numpy as np
 from audit_shared_tandem import read, verify_episode
 from ddevsim.runtime.run_workspace import sha256_file
 from ddevsim.units import si_factor
+
+
+def comparison_digest(folder, manifest, result):
+    """Bind the pair to the same plant, feedback delays and longitudinal gains."""
+    path = folder / "model/run_all.par"
+    if sha256_file(path) != manifest["final_model_sha256"]:
+        raise ValueError("edited solver input")
+    # Local TIR paths are unique per run. Substitute the verified tire digest.
+    model = [
+        "DELFT_TYRE_DATA " + result["engineering"]["plant"]["tire_sha256"]
+        if line.startswith("DELFT_TYRE_DATA ")
+        else line
+        for line in path.read_text(encoding="utf8").splitlines()
+    ]
+    config = copy.deepcopy(result["config"])
+    config["event"].pop("edge_damper_compensation", None)
+    options = manifest["diagnostic_options"]
+    identity = [
+        model,
+        config,
+        manifest["lip_preview"],
+        manifest.get("initial_state"),
+        [options[k] for k in ("delay_s", "motor_delay_s", "step_s")],
+    ]
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 
 def measure(folder):
@@ -114,6 +141,7 @@ def measure(folder):
         passive=passive,
         force_peak_n=force,
         vehicle=result["engineering"]["vehicle_key"],
+        comparison_digest=comparison_digest(folder, manifest, result),
         status=result["status"],
         eligible=result["expert_training"]["eligible"],
         failed=[k for k, vv in result["criteria"].items() if not vv],
@@ -135,7 +163,14 @@ def compare(active, passive):
         raise ValueError("expected active, then passive")
     if any(
         active[key] != passive[key]
-        for key in ("vehicle", "scene", "case", "target_kph", "controller")
+        for key in (
+            "vehicle",
+            "scene",
+            "case",
+            "target_kph",
+            "controller",
+            "comparison_digest",
+        )
     ):
         raise ValueError("mismatched vehicle, scene, target or control revision")
     delta = active["crossing_mean_kph"] - passive["crossing_mean_kph"]
