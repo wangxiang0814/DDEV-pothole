@@ -55,3 +55,42 @@ def test_prior_geometry_rejected_even_if_speed_changes(tmp_path, monkeypatch, ru
     assert runner.prior_check({"A": ("left_track", row, 4.0)}) == 1
     with pytest.raises(ValueError, match="prior geometry"):
         runner.prior_check({"A": ("right_track", row, 4.0)})
+
+
+def test_hold64_axle_bias_scope(runner):
+    from plan_shallow_press_batch import inspect_case
+
+    affected = set()
+    for key, (case, row, speed) in runner.cases().items():
+        opts = [*runner.case_args(case, row), "--hold-speed-kph", str(speed)]
+        setup = inspect_case(case, key, opts)
+        assert setup["config"]["crossing_kph"] == speed
+        selection = setup["speed_selection"]
+        if selection.get("exit_axle_bias"):
+            affected.add(key)
+            assert setup["config"]["event"][
+                "exit_torque_redistribution"
+            ] == pytest.approx(0.87)
+            assert selection["controller_revision"].endswith("_axle1")
+        else:
+            assert not selection["controller_revision"].endswith("_axle1")
+    assert affected == {"W3", "W6", "W11", "W23", "W31"}
+
+
+def test_exit_bias_is_continuous_and_disabled_for_automatic_speed():
+    from ddevsim.strategies.shallow_press.adaptive_speed import configure_adaptive
+
+    def gain(depth, speed):
+        scene = dict(length_m=0.86, width_m=2.08, depth_m=depth, edge_transition_m=0.05)
+        config, _ = configure_adaptive(
+            "wide", scene, {"traction_priority": True}, {}, hold_kph=speed
+        )
+        return config["event"]["exit_torque_redistribution"]
+
+    for depth in [0.03, 0.04, 0.05]:
+        assert gain(depth, None) == 0.45
+        assert gain(depth - 1e-8, 2.0) == pytest.approx(
+            gain(depth + 1e-8, 2.0), abs=1e-6
+        )
+    assert gain(0.035, 2.0) == pytest.approx(0.66)
+    assert gain(0.045, 2.0) == pytest.approx(0.81)

@@ -119,6 +119,13 @@ def configure_adaptive(case_id, scene, initial, tuning, *, hold_kph=None):
         # on level ground and trim early lip assistance before contact.
         deep = descent*float(np.clip((scene['depth_m']-.04)/.01,0.,1.))
         event['exit_torque_redistribution'] += .30*deep
+        # Full lip preview starts at 40 mm. Shift some demand to the axle on
+        # flat ground while the climbing tires are still building normal load.
+        # Join the existing shallow/deep schedules at 30 and 50 mm.
+        if .03 < scene['depth_m'] < .05:
+            blend = 1. - abs(scene['depth_m'] - .04) / .01
+            selection['exit_axle_bias'] = .42 * blend
+            event['exit_torque_redistribution'] += selection['exit_axle_bias']
         selection['lip_gain_scale'] = 1.-.21*deep
         event['descent_brake_gain'] += .30*descent+.18*deep
         event['descent_lead_m'] = (1.-descent)*event.get('descent_lead_m',.12)+descent*.095
