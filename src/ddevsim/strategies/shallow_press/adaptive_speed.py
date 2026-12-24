@@ -129,8 +129,11 @@ def configure_adaptive(case_id, scene, initial, tuning, *, hold_kph=None):
             event['exit_torque_redistribution'] += selection['exit_axle_bias']
             # Limit early spin-up without changing the closed-loop speed target.
             selection['lip_gain_scale'] -= .10 * blend
-            selection['lip_peak_shift'] = .26 * blend
-            selection['lip_delay_s'] = .020 * blend
+            # Advance less torque at the front as crossing speed rises.
+            # The rear needs the full ramp to avoid a second velocity dip.
+            timing = blend * min(1., max(0., (hold_kph - 2.) / .30))
+            selection['front_lip_peak_shift'] = .26 * timing
+            selection['front_lip_delay_s'] = .020 * timing
         event['descent_brake_gain'] += .30*descent+.18*deep
         event['descent_lead_m'] = (1.-descent)*event.get('descent_lead_m',.12)+descent*.095
     config['event']=event

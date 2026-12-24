@@ -1,5 +1,7 @@
 """Constant commanded speed with the R5 contact, torque, and parking constraints."""
 
+from dataclasses import replace
+
 import numpy as np
 from .lip_preview import PreviewStrategy
 from .controller import WHEELS
@@ -46,6 +48,15 @@ def descent_moment(scene, config, x, nominal, reference):
 
 class SpeedHoldStrategy(PreviewStrategy):
     """Retain tire protection and preview while closing the cruise dead band."""
+
+    def __init__(self, options):
+        options = dict(options)
+        timing = options.pop("front_timing", None)
+        super().__init__(options)
+        if timing is not None:
+            if set(timing) != {"peak_fraction", "lead_s"}:
+                raise ValueError("front preview requires peak_fraction and lead_s")
+            self.front_timing = replace(self.preview, **timing)
 
     def _running_target(self, xs):
         self.ceiling = self.config.crossing_kph / 3.6

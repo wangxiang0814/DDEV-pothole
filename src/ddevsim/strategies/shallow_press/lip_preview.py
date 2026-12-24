@@ -34,7 +34,8 @@ class LipPreview:
             raise ValueError("invalid preview range")
 
 
-def forecast(p, scene, stations, lateral, radii, load, nominal, speed, reference):
+def forecast(p, scene, stations, lateral, radii, load, nominal, speed, reference,
+             *, front_timing=None):
     """Predict force moment at the lip from geometry and delayed observations only."""
     depth = scene["depth_m"]
     r = np.asarray(radii)
@@ -44,6 +45,10 @@ def forecast(p, scene, stations, lateral, radii, load, nominal, speed, reference
     peak = p.peak_fraction * reach
     build = p.patch_m + p.build_s * reference
     remaining = distance - p.lead_s * max(0.0, speed)
+    if front_timing is not None:
+        # WHEELS is ordered FL, FR, RL, RR. Keep the rear ramp unchanged.
+        peak[:2] = front_timing.peak_fraction * reach[:2]
+        remaining[:2] = distance[:2] - front_timing.lead_s * max(0.0, speed)
     ramp = np.clip(1.0 - (remaining - peak) / build, 0.0, 1.0)
     lever = np.clip(remaining, 0.0, peak)
     support = (1.0 - p.nominal_fraction) * np.maximum(
@@ -67,6 +72,7 @@ class PreviewStrategy(AdaptiveSpeedStrategy):
     def __init__(self, options):
         super().__init__()
         self.preview = LipPreview(**options)
+        self.front_timing = None
 
     def blend(self):
         if (
@@ -108,6 +114,7 @@ class PreviewStrategy(AdaptiveSpeedStrategy):
                 self.fz0,
                 x["Vx"],
                 self.speed_reference,
+                front_timing=self.front_timing,
             )
         request = super()._drive_request(
             total + float(extra.sum()), grade_torque, x, dt

@@ -71,10 +71,13 @@ def test_hold64_axle_bias_scope(runner):
             assert setup["config"]["event"][
                 "exit_torque_redistribution"
             ] == pytest.approx(0.87)
-            assert selection["controller_revision"].endswith("_axle3")
+            assert selection["controller_revision"].endswith("_axle4")
             assert setup["lip_preview"]["gain"] == pytest.approx(0.81)
-            assert setup["lip_preview"]["peak_fraction"] == pytest.approx(0.62)
-            assert setup["lip_preview"]["lead_s"] == pytest.approx(0.015)
+            assert setup["lip_preview"]["peak_fraction"] == pytest.approx(0.88)
+            assert setup["lip_preview"]["lead_s"] == pytest.approx(0.035)
+            timing = setup["lip_preview"]["front_timing"]
+            assert 0.62 <= timing["peak_fraction"] <= 0.88
+            assert 0.015 <= timing["lead_s"] <= 0.035
         else:
             assert "_axle" not in selection["controller_revision"]
     assert affected == {"W3", "W6", "W11", "W23", "W31"}
@@ -123,3 +126,42 @@ def test_audit_does_not_hide_failed_retries(tmp_path, monkeypatch, runner):
         check.audit(latest["W23"], design["W23"])
     with pytest.raises(ValueError, match="missing cases"):
         check.collect([], design)
+
+
+def test_only_front_timing_changes_before_wide_exit():
+    import numpy as np
+    from ddevsim.strategies.shallow_press.lip_preview import forecast
+    from ddevsim.strategies.shallow_press.speed_hold import SpeedHoldStrategy
+
+    opts = dict(
+        lead_s=0.035,
+        peak_fraction=0.88,
+        front_timing=dict(lead_s=0.015, peak_fraction=0.62),
+    )
+    strategy = SpeedHoldStrategy(opts)
+    assert "front_timing" in opts
+    scene = dict(
+        depth_m=0.04,
+        start_station_m=10.0,
+        length_m=1.0,
+        center_y_m=0.0,
+        width_m=1.9,
+        edge_transition_m=0.05,
+    )
+    args = (
+        strategy.preview,
+        scene,
+        np.full(4, 10.84),
+        np.array([0.63, -0.63, 0.63, -0.63]),
+        np.full(4, 0.235),
+        np.full(4, 2500.0),
+        np.full(4, 2500.0),
+        0.6,
+        0.6,
+    )
+    base = forecast(*args)
+    split = forecast(*args, front_timing=strategy.front_timing)
+    assert 0 < split[0] == split[1] < base[0]
+    np.testing.assert_array_equal(split[2:], base[2:])
+    with pytest.raises(ValueError):
+        SpeedHoldStrategy(dict(front_timing=dict(lead_s=-0.01, peak_fraction=0.62)))

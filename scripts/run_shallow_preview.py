@@ -253,10 +253,11 @@ def main(argv=None):
             step = wide_step_weight(a.depth_m,width)
             a.lip_preview['gain'] *= a.speed_selection.get('lip_gain_scale',1.)
             if a.speed_selection.get('exit_axle_bias'):
-                # Move the maximum moment toward established contact.
-                a.lip_preview['peak_fraction'] -= a.speed_selection['lip_peak_shift']
-                a.lip_preview['lead_s'] -= a.speed_selection['lip_delay_s']
-                a.speed_selection['controller_revision'] += '_axle3'
+                a.lip_preview['front_timing'] = {
+                    'peak_fraction': a.lip_preview['peak_fraction'] - a.speed_selection['front_lip_peak_shift'],
+                    'lead_s': a.lip_preview['lead_s'] - a.speed_selection['front_lip_delay_s'],
+                }
+                a.speed_selection['controller_revision'] += '_axle4'
             if step:
                 # Reserve torque slew before both tires climb the far lip.
                 a.lip_preview['lead_s'] += .055*step
