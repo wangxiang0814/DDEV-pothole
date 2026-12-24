@@ -94,3 +94,29 @@ def test_exit_bias_is_continuous_and_disabled_for_automatic_speed():
         )
     assert gain(0.035, 2.0) == pytest.approx(0.66)
     assert gain(0.045, 2.0) == pytest.approx(0.81)
+
+
+def test_audit_does_not_hide_failed_retries(tmp_path, monkeypatch, runner):
+    import audit_r6_hold64 as check
+
+    monkeypatch.setattr(check, "ROOT", tmp_path)
+    design = {"W23": ["wide", [86, 208, 4, -7, 13], 2.18]}
+    for name, success in (("first", True), ("second", False)):
+        p = tmp_path / "runs/_checks" / name
+        p.mkdir(parents=True)
+        plan = dict(
+            rows=design,
+            order=["W23"],
+            seed=check.SEED,
+            previous_unique=None,
+            commit="ref",
+        )
+        (p / "plan.json").write_text(json.dumps(plan))
+        rec = dict(key="W23", id=name + "_W23", passed=success)
+        (p / "results.jsonl").write_text(json.dumps(rec) + "\n")
+    latest, old, _ = check.collect(["first", "second"], design)
+    assert old[0]["passed"] and not latest["W23"]["passed"]
+    with pytest.raises(ValueError, match="latest attempt failed"):
+        check.audit(latest["W23"], design["W23"])
+    with pytest.raises(ValueError, match="missing cases"):
+        check.collect([], design)
