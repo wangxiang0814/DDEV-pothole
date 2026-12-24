@@ -1,5 +1,7 @@
 # DDEV TruckSim 专家策略平台
 
+**R6 浅坑专家出坑修正**　[64 组复核与额外 2 组边界](docs/R6_HOLD64.md) · [结果图](evidence/r6_hold64.png) · [原始与复测指标](evidence/r6_hold64.json)。原设计首次通过 63/64，分轴修正并复测后 64/64，额外边界 2/2。
+
 **R6 浅坑定速与主动减振**　[同速被动悬架对照、深坑速度波动与 10 组随机验证](docs/SHALLOW_COMFORT_R6.md) · [对照图](evidence/shallow_comfort_r6.png) · [逐轮数据](evidence/shallow_comfort_r6.json)。沿用 R5 统一仿真基线。
 
 **浅坑指定速度保持**　新增 `--hold-speed-kph`，保留 R5 自动选速。见[运行方法、车速误差与悬架减振对照](docs/SHALLOW_SPEED_HOLD.md)和[原生曲线](evidence/shallow_speed_hold.png)。
