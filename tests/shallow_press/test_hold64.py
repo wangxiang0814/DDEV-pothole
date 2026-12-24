@@ -71,9 +71,10 @@ def test_hold64_axle_bias_scope(runner):
             assert setup["config"]["event"][
                 "exit_torque_redistribution"
             ] == pytest.approx(0.87)
-            assert selection["controller_revision"].endswith("_axle1")
+            assert selection["controller_revision"].endswith("_axle2")
+            assert setup["lip_preview"]["gain"] == pytest.approx(.675)
         else:
-            assert not selection["controller_revision"].endswith("_axle1")
+            assert "_axle" not in selection["controller_revision"]
     assert affected == {"W3", "W6", "W11", "W23", "W31"}
 
 

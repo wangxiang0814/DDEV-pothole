@@ -253,7 +253,7 @@ def main(argv=None):
             step = wide_step_weight(a.depth_m,width)
             a.lip_preview['gain'] *= a.speed_selection.get('lip_gain_scale',1.)
             if a.speed_selection.get('exit_axle_bias'):
-                a.speed_selection['controller_revision'] += '_axle1'
+                a.speed_selection['controller_revision'] += '_axle2'
             if step:
                 # Reserve torque slew before both tires climb the far lip.
                 a.lip_preview['lead_s'] += .055*step
