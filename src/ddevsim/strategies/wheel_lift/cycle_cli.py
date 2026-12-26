@@ -719,6 +719,8 @@ def main(argv=None) -> None:
         solver_exports, contact = prepare(model, export_names, scenario)
     if args.engineering_profile:
         from ddevsim.vehicle_profiles.engineering import Engineering
+        if training is not None:
+            from ddevsim.dynamics_data.request_trace import RecordingEngineering as Engineering
         command = Engineering(command, export_names, model, args.engineering_profile)
 
     def native_command(now_s, values):

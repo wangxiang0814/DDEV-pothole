@@ -20,6 +20,9 @@ try:
     files = [("training.npz",header)]
     if "actuator_trace" in header:
         files.append(("actuator.npz",header["actuator_trace"]))
+    if "acceptance_files" in header:
+        for name in ("result.json","run_manifest.json"):
+            files.append((name,header["acceptance_files"][name]))
     for name,spec in files:
         digest = hashlib.sha256()
         remaining = spec["byte_count"]
@@ -107,6 +110,13 @@ def upload(path, metadata, *, host, remote_dir, remote_python):
         if len(trace)!=spec["byte_count"] or hashlib.sha256(trace).hexdigest()!=spec["sha256"]:
             raise ValueError("actuator archive changed")
         data+=trace
+    if "acceptance_files" in header:
+        for name in ("result.json","run_manifest.json"):
+            blob = path.with_name(name).read_bytes()
+            spec = header["acceptance_files"][name]
+            if len(blob)!=spec["byte_count"] or hashlib.sha256(blob).hexdigest()!=spec["sha256"]:
+                raise ValueError("acceptance file changed: "+name)
+            data += blob
     command = shlex.join([remote_python, "-c", RECEIVER, remote_dir])
     result = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
                              host, command], input=json.dumps(header, ensure_ascii=True).encode() + b"\n" + data,

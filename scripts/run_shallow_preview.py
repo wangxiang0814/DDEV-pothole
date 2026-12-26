@@ -448,6 +448,8 @@ def execute_run(a,config,case,run,capture):
             raise ValueError('engineering uses only the nine standard inputs')
         bridge.actuation.edge_damping = True
         bridge.actuation.passive_reference = a.passive_suspension
+        if capture_training is not None:
+            from ddevsim.dynamics_data.request_trace import RecordingEngineering as Engineering
         engineering = Engineering(bridge, manifest['export_names'], run/'model', a.engineering_profile)
     sources=[Path(__file__).resolve()]+[ROOT/'src/ddevsim/strategies/shallow_press'/n for n in
         ('preview.py','config.py','controller.py','traction.py','native.py','actuation.py','assessment.py','tire_comparison.py','body_control.py','contact_kinematics.py','suspension_geometry.py','fast_load.py',

@@ -31,6 +31,12 @@ for key in json.load(sys.stdin):
         spec=meta["actuator_trace"]
         if trace.stat().st_size!=spec["byte_count"] or hashlib.sha256(trace.read_bytes()).hexdigest()!=spec["sha256"]:
             raise ValueError("inconsistent actuator trace "+key)
+    if "acceptance_files" in meta:
+        for name in ("result.json","run_manifest.json"):
+            spec=meta["acceptance_files"][name]
+            blob=(p/name).read_bytes()
+            if len(blob)!=spec["byte_count"] or hashlib.sha256(blob).hexdigest()!=spec["sha256"]:
+                raise ValueError("inconsistent acceptance file "+key+" "+name)
     rows[key]=hashlib.sha256(json.dumps(meta,sort_keys=True,allow_nan=False).encode()).hexdigest()
 print(json.dumps(rows))
 """
@@ -194,6 +200,57 @@ def audit_capture(data, meta):
         return campaign_audit(a, meta, meta["sampling"])
 
 
+def attach_evidence(folder, meta, digest, spec):
+    """R7 delivery v2 keeps the simulator acceptance documents byte-for-byte."""
+    import numpy as np
+    from .request_trace import validate_requests
+
+    with np.load(folder / "actuator.npz", allow_pickle=False) as trace:
+        validate_requests(trace, meta["samples"], meta["excluded_tail_steps"])
+    spec.update(
+        request_substeps_native=[meta["samples"], 40, 9],
+        request_tail_native=[meta["excluded_tail_steps"], 9],
+        request_sample_period_s=0.0005,
+        request_source="physical pre-E1",
+    )
+    files = {}
+    for name in ("result.json", "run_manifest.json"):
+        path = folder / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("invalid acceptance path " + name)
+        files[name] = dict(sha256=sha256_file(path), byte_count=path.stat().st_size)
+    manifest = json.loads((folder / "run_manifest.json").read_text(encoding="utf8"))
+    result = json.loads((folder / "result.json").read_text(encoding="utf8"))
+    if (
+        manifest["strategy_id"] != meta["expert_strategy"]
+        or manifest["run_status"] != "COMPLETED"
+        or manifest["task_status"] != meta["task_status"]
+        or not result["engineering"]["passed"]
+    ):
+        raise ValueError("inconsistent acceptance documents")
+    if meta["expert_strategy"] == "shallow_press":
+        if (
+            manifest["training_npz_sha256"] != digest
+            or manifest["training_json_sha256"] != sha256_file(folder / "training.json")
+            or manifest["result_sha256"] != files["result.json"]["sha256"]
+            or not result["expert_training"]["eligible"]
+        ):
+            raise ValueError("shallow acceptance evidence mismatch")
+    elif (
+        manifest["run_id"] != meta["episode_id"]
+        or result["scenario"] != meta["scenario"]
+        or result["engineering"] != meta["dynamic_plant"]["engineering"]
+    ):
+        raise ValueError("lift acceptance evidence mismatch")
+    if "acceptance_files" in meta and files != meta["acceptance_files"]:
+        raise ValueError("acceptance evidence changed")
+    meta.update(acceptance_files=files, delivery_version=2)
+    meta["provenance"].update(
+        run_manifest_sha256=files["run_manifest.json"]["sha256"],
+        result_sha256=files["result.json"]["sha256"],
+    )
+
+
 def prepare(folder, episode, expected_sha, *, sampling=None, actuator_sha=None):
     meta = json.loads(
         (folder / "training_batch_metadata.json").read_text(encoding="utf8")
@@ -223,6 +280,8 @@ def prepare(folder, episode, expected_sha, *, sampling=None, actuator_sha=None):
             action_units=["N*m"] * 4 + ["N"] * 4 + ["deg"],
             alignment="first samples rows at t0_s; optional partial tail excluded",
         )
+        if sampling.get("revision") == "r7_lhs2048_v1":
+            attach_evidence(folder, meta, digest, spec)
         if "sampling" in meta and (
             meta["sampling"] != sampling or meta["actuator_trace"] != spec
         ):

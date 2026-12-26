@@ -55,13 +55,13 @@ def read_status(root, tag):
     return totals
 
 
-def summary(root, tag, detail=True):
+def summary(root, tag, detail=True, total=2048):
     info = read_status(root, tag)
     counts = [sum(r[i] for r in info) for i in range(1, 4)]
     done, good, sent = counts
     free = shutil.disk_usage(root).free / 1e9
     lines = [
-        f"{tag}  |  checked {format_bar(done, 2048)}  |  qualified {good}  |  failed {done - good}  |  verified {sent}  |  disk {free:.1f} GB"
+        f"{tag}  |  checked {format_bar(done, total)}  |  qualified {good}  |  failed {done - good}  |  verified {sent}  |  disk {free:.1f} GB"
     ]
     if detail:
         for name, n, ok, ack, active in info:
@@ -181,7 +181,12 @@ class NativeWindow:
         except OSError:
             pass
         print(
-            summary(self.root, self.args.campaign, False)
+            summary(
+                self.root,
+                self.args.campaign,
+                False,
+                getattr(self.args, "total_episodes", 2048),
+            )
             + f" | native {len(active)}/{self.slots} | ceiling {self.limit}",
             flush=True,
         )
