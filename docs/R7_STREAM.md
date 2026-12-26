@@ -8,7 +8,7 @@
 - 静态预检用 `python -u scripts/run_r7_stream.py`。它不会启动求解或上传，也不代表已经验证远端数据。
 - 只有原有采集进程和自动恢复进程均已结束后，才可从本项目根目录运行 `python -u scripts/run_r7_stream.py --execute`。禁止并开第二个采集入口。保留锁、现有工作区、计划及全部回执。
 - 续传时先复核版本、已有本地证据、轨迹登记和远端回执。对已有完整数据继续审核和交付。发现摘要冲突、残缺目录或质量失败时，保留现场排查，禁止覆盖或用其他工况替换。运行期间不要改写脚本或切换分支，换行符变化也会改变文件哈希。
-- 遇到故障先看 `runs/_batches/r7_2048_<分段>/` 下的 `training_batch.json`、`delivery.json`、`stream_times.jsonl` 和 `stream_version.json`。若须回退，先确认队列已退出，核对本地和服务器清单，保留未交付的原始文件和工作区，再按原计划锁定版本恢复。不要清空台账。
+- 遇到故障先看 `runs/_batches/r7_2048_<分段>/` 下的 `training_batch.json`、`delivery.json`、`stream_times.jsonl` 和 `stream_version_v2.json`。若须回退，先确认队列已退出，核对本地和服务器清单，保留未交付的原始文件和工作区，再按原计划锁定版本恢复。不要清空台账。
 
 ## 并行与数据保证
 
@@ -16,12 +16,20 @@
 
 默认同时传输两组，每组最多两个上传连接。按计划顺序提交回执。每轮交付 `training.json`、`training.npz`、`actuator.npz`、`result.json` 和 `run_manifest.json`。远端回读通过、本地证据再次核对后才写入已确认清单。完整组成功后按原有逻辑无损压缩日志。
 
-交付队列默认最多 3 组，另有当前组和预取组。磁盘余量低时缩小队列，预留 20 GB。网络长期跟不上时，队列会限制新增求解，避免未交付文件占满磁盘。分段结束等本段交付收尾。最终以四个分段共 2,048 个唯一计划 ID 的验收与远端核验为准。
+交付队列默认最多 16 组（64 轮待交付），另有当前组和预取组。磁盘余量低时缩小队列，预留 20 GB。网络长期跟不上时，队列会限制新增求解，避免未交付文件占满磁盘。分段结束等本段交付收尾。最终以四个分段共 2,048 个唯一计划 ID 的验收与远端核验为准。
+
+## 原生结束与离线处理
+
+原生求解结束须同时观察到对应输出的 `*_end.par` 终止行及同名求解器日志的停止记录与计算时间。缺少标志时等进程正常退出。最多两路同时积分，连同正在整理本地数据的任务最多运行四个进程。原生停止信号只能释放求解位置，每一轮仍须等进程退出、文件完整、质量验证完成后才能交付。
+
+恢复时完整检查本地历史证据。若远端临时断线，保留待回读清单，本地在容量内继续求解。连接恢复后，必须先成功回读旧回执才允许继续交付。网络中断时按原目标和 SHA 补传，证据冲突仍会报错。一旦待交付队列达到上限，停止放行新组，等待服务器恢复。不能在断网期间把本地合格数当作上传成功数。
+
+从首版恢复时保留原 `stream_version.json`，仅接受发布版本的调度脚本哈希与相同采集配置，再单独记录新版哈希。已计算但未登记的文件由原质量检查流程接管。
 
 ## 回归检查
 
 在本机项目环境设置 `PYTHONPATH=src;scripts`，执行以下命令。它不执行正式工况。
 
 ```powershell
-python -m pytest -q tests/test_r7_stream.py tests/test_r7_runtime.py tests/test_r7_campaign.py tests/test_r7_request_trace.py tests/test_r7_sampling.py
+python -m pytest -q tests/test_r7_stream.py tests/test_r7_overlap.py tests/test_r7_runtime.py tests/test_r7_campaign.py tests/test_r7_request_trace.py tests/test_r7_sampling.py
 ```

@@ -8,13 +8,13 @@ import json
 import shutil
 import time
 import threading
+import subprocess
 import run_r7_campaign as c
 from run_sampling_chunks import (
     ROOT,
     shallow,
     lift,
     exclusive,
-    native_window,
     prepare,
     record_trajectories,
     transfer,
@@ -23,6 +23,173 @@ from run_sampling_chunks import (
     validate_identifier,
 )
 from ddevsim.dynamics_data.verified_delivery import readback
+
+
+# The V1 sidecar remains immutable. A transition only accepts the released V1
+# digest and exactly the same campaign and solver identity.
+V1 = "31219a4c0b82d0b9a3ad9984a7608d4f116dc17299b418205cb95e2078a44388"
+
+
+def pin_scheduler(batch, identity):
+    old = batch / "stream_version.json"
+    if old.exists() and shallow.read(old) != dict(
+        scheduler_sha256=V1, identity=identity
+    ):
+        raise ValueError("changed scheduler or identity")
+    path = batch / "stream_version_v2.json"
+    version = dict(scheduler_sha256=sha256_file(Path(__file__)), identity=identity)
+    if path.exists():
+        if shallow.read(path) != version:
+            raise ValueError("changed scheduler or identity")
+    else:
+        shallow.write(path, version)
+
+
+def native_stopped(folder):
+    """A finalized native output releases capacity, never a quality or upload gate."""
+    output = folder / "model" / "output"
+    for prefix in ("shallow_preview", "contact_mpc_stationary_probe"):
+        end = output / (prefix + "_end.par")
+        log = output / (prefix + "_log.txt")
+        try:
+            if not end.is_file():
+                continue
+            with end.open("rb") as f:
+                f.seek(-64, 2)
+                if f.read().splitlines()[-1:] != [b"END"]:
+                    continue
+            with log.open("rb") as f:
+                f.seek(-min(f.seek(0, 2), 1024), 2)
+                tail = f.read()
+            if b"Run stopped at t = " in tail and b"Computational time ratio:" in tail:
+                return True
+        except OSError:
+            pass  # absent, short or still open for writing: keep the slot
+    return False
+
+
+class OverlapWindow(c.r7_runtime.NativeWindow):
+    """Two integrations and up to two finished integrations still packaging data."""
+
+    def _serve(self):
+        rt = c.r7_runtime
+        active = {}
+        packing = set()
+        tick = idx = 0
+        try:
+            with ThreadPoolExecutor(max_workers=2 * self.limit) as pool:
+                while not self.stop.is_set():
+                    for eid, (future, path) in list(active.items()):
+                        if future.done():
+                            self.timing[eid] = future.result()
+                            del active[eid]
+                            packing.discard(eid)
+                            with self.condition:
+                                self.finished.add(eid)
+                                self.condition.notify_all()
+                            print(
+                                f"[solver exit] {eid}  {self.timing[eid]:.1f}s | pending quality checks",
+                                flush=True,
+                            )
+                        elif eid not in packing and native_stopped(path):
+                            packing.add(eid)
+                            print(f"[native stopped] {eid} | packaging", flush=True)
+
+                    while (
+                        idx < self.end
+                        and len(active) - len(packing) < self.slots
+                        and len(active) < 2 * self.limit
+                        and not self.stop.is_set()
+                    ):
+                        job = self.jobs[idx]
+                        eid, folder, *_ = job
+                        idx += 1
+                        if eid in self.skip or folder.exists():
+                            with self.condition:
+                                self.finished.add(eid)
+                                self.condition.notify_all()
+                            continue
+                        required = (
+                            self.args.reserve_gb * 10**9
+                            + (len(active) + 1) * 300_000_000
+                        )
+                        if shutil.disk_usage(self.root).free < required:
+                            raise RuntimeError(
+                                "disk reserve reached; sync or free space before resuming"
+                            )
+                        row = self.records[eid]
+                        length, width, depth, y, x = row["geometry"]
+                        print(
+                            f"[start {idx}/{len(self.jobs)}] {eid} {row['side']} L/W/D={length}/{width}/{depth}cm offset={y:+}cm approach={x}m target={row['target_kph'] or 'FSM'}",
+                            flush=True,
+                        )
+                        active[eid] = (
+                            pool.submit(rt.run_one, job, self.root, self.batch),
+                            folder,
+                        )
+                    now = time.monotonic()
+                    if now - tick >= 10:
+                        self._report(
+                            now,
+                            {
+                                k: rt.clock(path)
+                                for k, (_, path) in active.items()
+                                if k not in packing
+                            },
+                        )
+                        tick = now
+                    self.stop.wait(0.25)
+        except BaseException as exc:
+            with self.condition:
+                self.error = exc
+                self.condition.notify_all()
+        finally:
+            self._report(time.monotonic(), {})
+
+
+def native_window(root, batch, jobs, args, records, existing):
+    if args.sync_only or not args.pipeline:
+        return c.r7_runtime.native_window(root, batch, jobs, args, records, existing)
+    if args.workers != 2 or getattr(args, "adaptive", False):
+        raise ValueError("R7 stream requires two fixed native lanes")
+    return OverlapWindow(root, batch, jobs, args, records, existing)
+
+
+def transient(exc):
+    return isinstance(exc, subprocess.TimeoutExpired) or any(
+        part in str(exc).lower()
+        for part in (
+            "timed out",
+            "connection refused",
+            "connection closed",
+            "connection reset",
+            "network is unreachable",
+            "broken pipe",
+            "could not resolve hostname",
+            "no route to host",
+            "connection aborted",
+            "connection lost",
+        )
+    )
+
+
+def require_remote(expected, dest):
+    if readback(expected, **dest) != expected:
+        raise ValueError("prior server proof mismatch")
+
+
+def retry_connection(fn, *args):
+    # Only transport failures are retryable. A remote conflict remains fatal.
+    while True:
+        try:
+            return fn(*args)
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+            if not transient(exc):
+                raise
+            print(
+                f"[offline] {exc} | local files retained, retrying in 60s", flush=True
+            )
+            time.sleep(60)
 
 
 class DeliveryLane:
@@ -37,11 +204,18 @@ class DeliveryLane:
             state,
         )
         self.pending = deque()
+        self.prior = None
         self.io = ThreadPoolExecutor(
             max_workers=args.upload_groups, thread_name_prefix="transfer"
         )
         self.publisher = ThreadPoolExecutor(max_workers=1, thread_name_prefix="receipt")
         self.journal_lock = threading.Lock()
+
+    def defer_remote(self, expected):
+        if expected:
+            self.prior = self.io.submit(
+                retry_connection, require_remote, expected, self.dest
+            )
 
     def log(self, event, **kw):
         with self.journal_lock, (self.batch / "stream_times.jsonl").open(
@@ -54,6 +228,8 @@ class DeliveryLane:
 
     def __exit__(self, typ, exc, tb):
         try:
+            if self.prior is not None:
+                self.prior.result()
             while self.pending:
                 self.pending.popleft().result()
         finally:
@@ -61,13 +237,15 @@ class DeliveryLane:
             self.publisher.shutdown(wait=True)
 
     def capacity(self):
-        # Up to three groups including uploads. NativeWindow adds at most
+        # Bound all pending transfers by disk headroom and the group count. NativeWindow adds at most
         # the current and next group. Reserve for both raw data and ZIP copies.
         group_bytes = self.args.chunk_size * 320_000_000
         spare = shutil.disk_usage(ROOT).free - self.args.reserve_gb * 10**9
         return min(self.args.buffer_groups, max(0, int(spare // group_bytes) - 2))
 
     def admit(self):
+        if self.prior is not None and self.prior.done():
+            self.prior.result()
         while self.pending and (
             self.pending[0].done() or len(self.pending) >= self.capacity()
         ):
@@ -82,9 +260,11 @@ class DeliveryLane:
         self.log("queue", group=key, size=len(proofs))
 
         def send():
+            if self.prior is not None:
+                self.prior.result()
             self.log("send", group=key)
-            verified = transfer(
-                proofs, self.dest, self.args.retries, self.args.upload_workers
+            verified = retry_connection(
+                transfer, proofs, self.dest, self.args.retries, self.args.upload_workers
             )
             if verified != {k: proof for k, _, _, proof in proofs}:
                 raise ValueError("delivery proof mismatch")
@@ -197,8 +377,16 @@ def verify_prior(batch, jobs, sampling, identity, dest, cache, registry):
         ):
             raise ValueError("prior metadata mismatch: " + eid)
         expected[k] = proof
-    if readback(expected, **dest) != expected:
-        raise ValueError("prior server proof mismatch")
+    try:
+        require_remote(expected, dest)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
+        if not transient(exc):
+            raise
+        print(
+            "[offline] Prior local files checked. Server receipts must be rechecked before any transfer.",
+            flush=True,
+        )
+        return expected
     print(
         f"Verified existing local and remote receipts: {len(expected)}. No rerun.",
         flush=True,
@@ -237,22 +425,18 @@ def dispatch(args, *, prepared, sampling, registry):
                 raise ValueError("existing batch or episode: choose fresh identifiers")
         elif state["verified"] and not record_path.exists():
             raise ValueError("missing verified batch record")
-        scheduler = batch / "stream_version.json"
-        version = dict(scheduler_sha256=sha256_file(Path(__file__)), identity=identity)
-        if scheduler.exists() and shallow.read(scheduler) != version:
-            raise ValueError("changed scheduler or identity")
-        if not scheduler.exists():
-            shallow.write(scheduler, version)
+        pin_scheduler(batch, identity)
         shallow.write(progress, state)
         cache = state["verified"]
         failed = []
         existing = set(cache)
         if record_path.exists():
             existing.update(shallow.read(record_path)["episodes"])
-        verify_prior(batch, jobs, sampling, identity, dest, cache, registry)
+        deferred = verify_prior(batch, jobs, sampling, identity, dest, cache, registry)
         with DeliveryLane(batch, args, jobs, dest, state) as lane, native_window(
             ROOT, batch, jobs, args, sampling, existing
         ) as window:
+            lane.defer_remote(deferred)
             for start in range(0, len(jobs), args.chunk_size):
                 chunk = jobs[start : start + args.chunk_size]
                 if all(j[0] in cache for j in chunk):
@@ -404,7 +588,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execute", action="store_true")
     parser.add_argument("--upload-groups", type=int, choices=[1, 2], default=2)
-    parser.add_argument("--buffer-groups", type=int, choices=[2, 3, 4], default=3)
+    parser.add_argument(
+        "--buffer-groups", type=int, choices=[2, 3, 4, 8, 16], default=16
+    )
     args = parser.parse_args()
     tag = "r7_2048"
     plan = ROOT / "runs/_plans" / tag

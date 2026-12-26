@@ -220,3 +220,51 @@ def test_resume_skips_verified_and_does_not_resolve_prefetch(
     assert go() == go() == 0
     assert resolved == [absent] and sorted(sent) == sorted([existing, absent])
     assert len(stream.shallow.read(batch / "delivery.json")["verified"]) == 3
+
+
+def test_offline_gate_preserves_evidence_and_delays_transfer(
+    stream, tmp_path, monkeypatch
+):
+    lane, groups, state = fixture(stream, tmp_path, monkeypatch)
+    started, release, transfer_started = Event(), Event(), Event()
+    calls = []
+
+    def readback(previous, **dest):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("ssh: Connection timed out")
+        started.set()
+        assert release.wait(5)
+        return previous
+
+    def send(proofs, *a):
+        transfer_started.set()
+        return {k: p for k, _, _, p in proofs}
+
+    monkeypatch.setattr(stream, "readback", readback)
+    monkeypatch.setattr(stream.time, "sleep", lambda n: None)
+    monkeypatch.setattr(stream, "transfer", send)
+    monkeypatch.setattr(stream, "archive_logs", lambda *a: 0)
+    with lane:
+        lane.defer_remote({"prior": "digest"})
+        assert started.wait(3)
+        lane.submit(groups[0], True)
+        try:
+            assert not transfer_started.wait(0.15)
+            assert not state["verified"]
+        finally:
+            release.set()
+    assert transfer_started.is_set() and len(state["verified"]) == 1 and len(calls) == 2
+
+
+def test_remote_conflict_cannot_pass_as_network_error(stream, tmp_path, monkeypatch):
+    lane, groups, state = fixture(stream, tmp_path, monkeypatch)
+    monkeypatch.setattr(stream, "readback", lambda *a, **kw: {"prior": "changed"})
+    monkeypatch.setattr(
+        stream, "transfer", lambda *a: pytest.fail("upload must be blocked")
+    )
+    with pytest.raises(ValueError, match="prior server proof mismatch"):
+        with lane:
+            lane.defer_remote({"prior": "digest"})
+            lane.submit(groups[0], True)
+    assert not state["verified"]
