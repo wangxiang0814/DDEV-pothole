@@ -1,5 +1,7 @@
 # DDEV TruckSim 专家策略平台
 
+**R7 采样前验证**　[交接范围、轮胎敏感性、分批上传与日志归档](docs/R7_SAMPLING.md) · [原生结果与服务器回读](evidence/r7_sampling.json)。单轮迹 1–9 cm 浅坑，10–40 cm 抬轮。尚未启动正式采样。
+
 **R6 浅坑专家出坑修正**　[64 组复核与额外 2 组边界](docs/R6_HOLD64.md) · [结果图](evidence/r6_hold64.png) · [原始与复测指标](evidence/r6_hold64.json)。原设计首次通过 63/64，分轴修正并复测后 64/64，额外边界 2/2。
 
 **R6 浅坑定速与主动减振**　[同速被动悬架对照、深坑速度波动与 10 组随机验证](docs/SHALLOW_COMFORT_R6.md) · [对照图](evidence/shallow_comfort_r6.png) · [逐轮数据](evidence/shallow_comfort_r6.json)。沿用 R5 统一仿真基线。

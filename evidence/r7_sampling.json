@@ -1,0 +1,689 @@
+{
+  "scope": "R7 focused verification, not a full sweep",
+  "geometry_fields": [
+    "length_cm",
+    "width_cm",
+    "depth_cm",
+    "offset_cm",
+    "distance_m"
+  ],
+  "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+  "handoff": [
+    {
+      "id": "r7a_S9AL",
+      "case": "left_track",
+      "geometry": [
+        50,
+        50,
+        9,
+        5,
+        10
+      ],
+      "passed": true,
+      "samples": 4350,
+      "npz_sha256": "418e099eb514dc6b28bc21227c2fa1d207df37c912a78ef507da2b3940287ab8",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.75,
+      "hold_mae_kph": 0.04748877612814279,
+      "hold_peak_error_kph": 0.47802348000000006,
+      "path_peak_m": 0.010768511880905,
+      "az_rms_m_s2": 0.13805750861485294
+    },
+    {
+      "id": "r7a_S9AR",
+      "case": "right_track",
+      "geometry": [
+        50,
+        50,
+        9,
+        5,
+        10
+      ],
+      "passed": true,
+      "samples": 4350,
+      "npz_sha256": "69e747289f33c151f299337a4dcce7ea736172906e0727e570cdd21c3d0cecd3",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.75,
+      "hold_mae_kph": 0.047563765530744144,
+      "hold_peak_error_kph": 0.47811289999999995,
+      "path_peak_m": 0.009377049149095,
+      "az_rms_m_s2": 0.1379006274234478
+    },
+    {
+      "id": "r7a_S9BL",
+      "case": "left_track",
+      "geometry": [
+        100,
+        100,
+        9,
+        -20,
+        15
+      ],
+      "passed": true,
+      "samples": 5100,
+      "npz_sha256": "0a622cde5cef6afa397fd1e00d78c4259d1cea7e2d460ab07c611b7d20c03f78",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.85,
+      "hold_mae_kph": 0.043508530882916216,
+      "hold_peak_error_kph": 0.4607516800000001,
+      "path_peak_m": 0.008541702419095,
+      "az_rms_m_s2": 0.152056380297878
+    },
+    {
+      "id": "r7a_S9BR",
+      "case": "right_track",
+      "geometry": [
+        100,
+        100,
+        9,
+        -20,
+        15
+      ],
+      "passed": true,
+      "samples": 5100,
+      "npz_sha256": "2cb5463ee13f1be0bacde6eb3d85041bdab879f6891e4f5b3ea339cd2cd9680c",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.85,
+      "hold_mae_kph": 0.043530305124787026,
+      "hold_peak_error_kph": 0.4610915400000001,
+      "path_peak_m": 0.009716694370904999,
+      "az_rms_m_s2": 0.15171658490143558
+    },
+    {
+      "id": "r7a_S9CL",
+      "case": "left_track",
+      "geometry": [
+        50,
+        100,
+        9,
+        20,
+        10
+      ],
+      "passed": true,
+      "samples": 4350,
+      "npz_sha256": "f9465c876e9abaf607521feb80758fb5cdd2335e4c69080216b8640d0152eee2",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.75,
+      "hold_mae_kph": 0.04748877612814279,
+      "hold_peak_error_kph": 0.47802348000000006,
+      "path_peak_m": 0.010768511880905,
+      "az_rms_m_s2": 0.13805750861485294
+    },
+    {
+      "id": "r7a_S9CR",
+      "case": "right_track",
+      "geometry": [
+        50,
+        100,
+        9,
+        20,
+        10
+      ],
+      "passed": true,
+      "samples": 4350,
+      "npz_sha256": "1c121639be1a70b143b52ab91ff7911e5aa57c94ba553db906f610dd30703707",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.75,
+      "hold_mae_kph": 0.047563765530744144,
+      "hold_peak_error_kph": 0.47811289999999995,
+      "path_peak_m": 0.009377049149095,
+      "az_rms_m_s2": 0.1379006274234478
+    },
+    {
+      "id": "r7a_S9DL",
+      "case": "left_track",
+      "geometry": [
+        80,
+        90,
+        9,
+        0,
+        12
+      ],
+      "passed": true,
+      "samples": 4450,
+      "npz_sha256": "dfc03d527bd465035cc338be2ff623c748c7eaf3e695922facbb176322632dc7",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.85,
+      "hold_mae_kph": 0.04473072705760297,
+      "hold_peak_error_kph": 0.4608561000000001,
+      "path_peak_m": 0.007639374569095,
+      "az_rms_m_s2": 0.15242288629969838
+    },
+    {
+      "id": "r7a_S9DR",
+      "case": "right_track",
+      "geometry": [
+        80,
+        90,
+        9,
+        0,
+        12
+      ],
+      "passed": true,
+      "samples": 4450,
+      "npz_sha256": "4a5b69d1bf480a49809668d1598afadc17aef58e4ead3ab18228f22b5b60ff88",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.85,
+      "hold_mae_kph": 0.0447421900751316,
+      "hold_peak_error_kph": 0.46094873999999997,
+      "path_peak_m": 0.008844503880905,
+      "az_rms_m_s2": 0.15233492700724727
+    },
+    {
+      "id": "r7a_D10AL",
+      "case": "left_track",
+      "geometry": [
+        50,
+        50,
+        10,
+        5,
+        10
+      ],
+      "passed": true,
+      "samples": 4253,
+      "npz_sha256": "02b4183d59c30e9c82d5c10abc4beae28e0739b5b987e4a76935284044ab942b",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hub_clearance_m": [
+        0.02397063399999999,
+        0.044151070999999986
+      ],
+      "min_support_n": 713.0925006908184,
+      "lateral_m": 0.01336001523211819
+    },
+    {
+      "id": "r7a_D10AR",
+      "case": "right_track",
+      "geometry": [
+        50,
+        50,
+        10,
+        5,
+        10
+      ],
+      "passed": true,
+      "samples": 4253,
+      "npz_sha256": "192ed0e5c5a667a337bf482101edb380196031d5ff42fd80ce7bc53eb3b2afe0",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hub_clearance_m": [
+        0.023967059000000013,
+        0.044125307999999974
+      ],
+      "min_support_n": 713.0173250543459,
+      "lateral_m": 0.013423363058876082
+    },
+    {
+      "id": "r7a_D10BL",
+      "case": "left_track",
+      "geometry": [
+        100,
+        100,
+        10,
+        -20,
+        15
+      ],
+      "passed": true,
+      "samples": 4481,
+      "npz_sha256": "0c0a509ba74cd95f6fd2147eb9f679e5c803ceae22ec4fb83b15a826a0183455",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hub_clearance_m": [
+        0.023974229000000014,
+        0.03871865299999999
+      ],
+      "min_support_n": 668.3661397679907,
+      "lateral_m": 0.013352966645831363
+    },
+    {
+      "id": "r7a_D10BR",
+      "case": "right_track",
+      "geometry": [
+        100,
+        100,
+        10,
+        -20,
+        15
+      ],
+      "passed": true,
+      "samples": 4481,
+      "npz_sha256": "4756963fc03a1f84376c8b7854efa7eb390c42f3c5db998f4423d29ca8bb980b",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hub_clearance_m": [
+        0.023961442,
+        0.03867387
+      ],
+      "min_support_n": 668.3330437274711,
+      "lateral_m": 0.013413000650275156
+    },
+    {
+      "id": "r7a_D10CL",
+      "case": "left_track",
+      "geometry": [
+        50,
+        100,
+        10,
+        20,
+        10
+      ],
+      "passed": true,
+      "samples": 4253,
+      "npz_sha256": "49e4b653bcfb8f833a19b4e31c2d667731ce7b94382795a5ecce523e4f66b621",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hub_clearance_m": [
+        0.02397063399999999,
+        0.044151070999999986
+      ],
+      "min_support_n": 713.0925006908184,
+      "lateral_m": 0.01336001523211819
+    },
+    {
+      "id": "r7a_D10CR",
+      "case": "right_track",
+      "geometry": [
+        50,
+        100,
+        10,
+        20,
+        10
+      ],
+      "passed": true,
+      "samples": 4253,
+      "npz_sha256": "da0e401881a88136aef7d5de3ff7c6730cbeb9bf7628b51683e29b9fb1ed9dba",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hub_clearance_m": [
+        0.023967059000000013,
+        0.044125307999999974
+      ],
+      "min_support_n": 713.0173250543459,
+      "lateral_m": 0.013423363058876082
+    },
+    {
+      "id": "r7a_D10DL",
+      "case": "left_track",
+      "geometry": [
+        80,
+        90,
+        10,
+        0,
+        12
+      ],
+      "passed": true,
+      "samples": 4351,
+      "npz_sha256": "c5b8c02c7913d9d43b17a8106ac4d8534a214c41098a6f5935a066a033d87c7e",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hub_clearance_m": [
+        0.02386068699999999,
+        0.044304840999999984
+      ],
+      "min_support_n": 699.1587090727869,
+      "lateral_m": 0.013403745634205749
+    },
+    {
+      "id": "r7a_D10DR",
+      "case": "right_track",
+      "geometry": [
+        80,
+        90,
+        10,
+        0,
+        12
+      ],
+      "passed": true,
+      "samples": 4351,
+      "npz_sha256": "dc4ed08a3c37ff4b850271c4b8abe1d3ba620b1653492e9e2d72ca5d654cd3fa",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hub_clearance_m": [
+        0.02383914399999998,
+        0.04427778700000001
+      ],
+      "min_support_n": 698.540727782323,
+      "lateral_m": 0.013462706876809316
+    },
+    {
+      "id": "r7a_S8AL",
+      "case": "left_track",
+      "geometry": [
+        50,
+        50,
+        8,
+        5,
+        10
+      ],
+      "passed": true,
+      "samples": 4350,
+      "npz_sha256": "4748c7502d5813d75bb4fe229c04aa9d720fcdb714a7e7d999f77fd6eb62fbc0",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.75,
+      "hold_mae_kph": 0.04489752150005928,
+      "hold_peak_error_kph": 0.44627474999999994,
+      "path_peak_m": 0.0074458124509049995,
+      "az_rms_m_s2": 0.1382627200992462
+    },
+    {
+      "id": "r7a_S8AR",
+      "case": "right_track",
+      "geometry": [
+        50,
+        50,
+        8,
+        5,
+        10
+      ],
+      "passed": true,
+      "samples": 4350,
+      "npz_sha256": "902f8d19a9ede35151ca1d8b8612b83efd7336cf1efb0d8872a9b1a1b86cd9a5",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.75,
+      "hold_mae_kph": 0.044908088478093314,
+      "hold_peak_error_kph": 0.44645781000000007,
+      "path_peak_m": 0.008208687560905,
+      "az_rms_m_s2": 0.13832881875679096
+    },
+    {
+      "id": "r7a_S8BL",
+      "case": "left_track",
+      "geometry": [
+        100,
+        100,
+        8,
+        -20,
+        15
+      ],
+      "passed": true,
+      "samples": 4900,
+      "npz_sha256": "3eb5240ec153fa495374068175345d67550d80cfcddb3ad2bc53bf51fa0e04ac",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.9,
+      "hold_mae_kph": 0.04103413047533941,
+      "hold_peak_error_kph": 0.42276228000000005,
+      "path_peak_m": 0.007609248839095,
+      "az_rms_m_s2": 0.14691658774504007
+    },
+    {
+      "id": "r7a_S8BR",
+      "case": "right_track",
+      "geometry": [
+        100,
+        100,
+        8,
+        -20,
+        15
+      ],
+      "passed": true,
+      "samples": 4900,
+      "npz_sha256": "e80039b5fb3e67f2c35211edf355caef83a6d821e7998e955db7384ddeebc268",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.9,
+      "hold_mae_kph": 0.04106891664271036,
+      "hold_peak_error_kph": 0.4231149099999999,
+      "path_peak_m": 0.008790127860905,
+      "az_rms_m_s2": 0.14702413158291983
+    },
+    {
+      "id": "r7quick_S6AR",
+      "case": "right_track",
+      "geometry": [
+        50,
+        50,
+        6,
+        5,
+        10
+      ],
+      "passed": true,
+      "samples": 3800,
+      "npz_sha256": "cddee825623d39284fa7a9a8686405413e1d01d17be350be525a798b8b61e307",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.9,
+      "hold_mae_kph": 0.03884710721581724,
+      "hold_peak_error_kph": 0.34610445,
+      "path_peak_m": 0.007277472330905,
+      "az_rms_m_s2": 0.12499999475583631
+    },
+    {
+      "id": "r7quick_S7AL",
+      "case": "left_track",
+      "geometry": [
+        50,
+        50,
+        7,
+        5,
+        10
+      ],
+      "passed": true,
+      "samples": 4150,
+      "npz_sha256": "72d80ae272928a539932a307985bac876d887a70cdd08befd875b029924041bc",
+      "vehicle": "a3583ec206307de1e9a93ee1e835c5140335001c39015f0d65fa798bdc31f583",
+      "hold_target_kph": 0.8,
+      "hold_mae_kph": 0.042124345416418976,
+      "hold_peak_error_kph": 0.40285601000000004,
+      "path_peak_m": 0.0065135917190950006,
+      "az_rms_m_s2": 0.12290754829119838
+    }
+  ],
+  "sensitivity": [
+    {
+      "id": "r7t2_W_reference",
+      "spec": [
+        "wide",
+        [
+          86,
+          208,
+          4,
+          -7,
+          13
+        ],
+        2.18,
+        "reference"
+      ],
+      "passed": true,
+      "result_sha256": "a50b75d9fdde0096810e8d7bb9aacc2d6f2c3a26354e106140967fc241421107",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "hold_mae_kph": 0.03818260871012921,
+      "hold_peak_error_kph": 0.2572170699999998,
+      "az_rms_m_s2": 0.549814175739535,
+      "max_wheel_load_n": 5929.89237,
+      "loaded_slip_proxy_peak_m_s": 0.3327883844909031
+    },
+    {
+      "id": "r7t2_W_k180",
+      "spec": [
+        "wide",
+        [
+          86,
+          208,
+          4,
+          -7,
+          13
+        ],
+        2.18,
+        "k180"
+      ],
+      "passed": true,
+      "result_sha256": "404f1b3f0ca7ce6d17a861afbc2a8817ea475c5fd41c4f029154f2199dcd21a7",
+      "tire_sha256": "aa262d6b0bde66a0b16eaccef2b41263d7cd790374cc34b2b68fc1c1614ea6a7",
+      "hold_mae_kph": 0.03725790024420601,
+      "hold_peak_error_kph": 0.24259852000000004,
+      "az_rms_m_s2": 0.5660113195855646,
+      "max_wheel_load_n": 5691.82858,
+      "loaded_slip_proxy_peak_m_s": 0.2920929260672729
+    },
+    {
+      "id": "r7t2_W_k260",
+      "spec": [
+        "wide",
+        [
+          86,
+          208,
+          4,
+          -7,
+          13
+        ],
+        2.18,
+        "k260"
+      ],
+      "passed": true,
+      "result_sha256": "63475fad1f692303c6cf85616f8ec18b9ea2b44d0e1cdcd48c9bd1bf602e9c46",
+      "tire_sha256": "000262ae3da852398d8603c1125d468fd7d4eda867a6eb6055e08eff442292eb",
+      "hold_mae_kph": 0.04044375944141907,
+      "hold_peak_error_kph": 0.30940122000000025,
+      "az_rms_m_s2": 0.5609981068480467,
+      "max_wheel_load_n": 6070.90118,
+      "loaded_slip_proxy_peak_m_s": 0.33642773184956
+    },
+    {
+      "id": "r7t2_W_d500",
+      "spec": [
+        "wide",
+        [
+          86,
+          208,
+          4,
+          -7,
+          13
+        ],
+        2.18,
+        "d500"
+      ],
+      "passed": true,
+      "result_sha256": "ea689775d8a9e5fdd85c0732bf336319b68494ed155bce877cc9fb33136e2e11",
+      "tire_sha256": "97c0a6e9cf4e7f102a3bba99ff66a72869966429f582667f73a4127fef047baf",
+      "hold_mae_kph": 0.037711291255054506,
+      "hold_peak_error_kph": 0.25944389,
+      "az_rms_m_s2": 0.5236160134695675,
+      "max_wheel_load_n": 5790.89232,
+      "loaded_slip_proxy_peak_m_s": 0.2899634737524176
+    },
+    {
+      "id": "r7t2_W_width100",
+      "spec": [
+        "wide",
+        [
+          86,
+          208,
+          4,
+          -7,
+          13
+        ],
+        2.18,
+        "width100"
+      ],
+      "passed": true,
+      "result_sha256": "605b4dc4b553e0510e0d2267514c4b98b926762c62f57e01e6b7248611c2d4a1",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "hold_mae_kph": 0.03818260905554698,
+      "hold_peak_error_kph": 0.2572170699999998,
+      "az_rms_m_s2": 0.5498141759570152,
+      "max_wheel_load_n": 5929.89238,
+      "loaded_slip_proxy_peak_m_s": 0.33278838795479626
+    },
+    {
+      "id": "r7t2_W_width150",
+      "spec": [
+        "wide",
+        [
+          86,
+          208,
+          4,
+          -7,
+          13
+        ],
+        2.18,
+        "width150"
+      ],
+      "passed": true,
+      "result_sha256": "8a9e9f991e66ba947805828079e58d57e70a441b04da8dc40b1e3ffbc8cd1ac5",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "hold_mae_kph": 0.038182608321145235,
+      "hold_peak_error_kph": 0.2572170699999998,
+      "az_rms_m_s2": 0.5498141755574649,
+      "max_wheel_load_n": 5929.89236,
+      "loaded_slip_proxy_peak_m_s": 0.33278838362830254
+    },
+    {
+      "id": "r7t2_W_bands3",
+      "spec": [
+        "wide",
+        [
+          86,
+          208,
+          4,
+          -7,
+          13
+        ],
+        2.18,
+        "bands3"
+      ],
+      "passed": true,
+      "result_sha256": "6bbfe7b0acf5c05b9171fcd6ac5b48df8aac5fc57ccf95e58beff710f46c73d6",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "hold_mae_kph": 0.038182608398942025,
+      "hold_peak_error_kph": 0.2572170699999998,
+      "az_rms_m_s2": 0.5498141755440704,
+      "max_wheel_load_n": 5929.89236,
+      "loaded_slip_proxy_peak_m_s": 0.33278838383171827
+    },
+    {
+      "id": "r7t2_W_bands7",
+      "spec": [
+        "wide",
+        [
+          86,
+          208,
+          4,
+          -7,
+          13
+        ],
+        2.18,
+        "bands7"
+      ],
+      "passed": true,
+      "result_sha256": "5580ea0671a21d1f22006fe1b33f9913bbe6e5480d4a66175fc0a0c992c49451",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "hold_mae_kph": 0.038182608817488785,
+      "hold_peak_error_kph": 0.2572170699999998,
+      "az_rms_m_s2": 0.5498141757883495,
+      "max_wheel_load_n": 5929.89237,
+      "loaded_slip_proxy_peak_m_s": 0.3327883874808927
+    },
+    {
+      "id": "r7t2_W_edge30",
+      "spec": [
+        "wide",
+        [
+          86,
+          208,
+          4,
+          -7,
+          13
+        ],
+        2.18,
+        "edge30"
+      ],
+      "passed": true,
+      "result_sha256": "fdccbb722c7f6bfb4412ce436f2d7a9160f1e5657ef6bc992a721774840aca18",
+      "tire_sha256": "a2b317f2a2f06bc58c2c518814ee3ac1b6f39aadb31bef1a5c734c4f6eb444fa",
+      "hold_mae_kph": 0.03809351924082147,
+      "hold_peak_error_kph": 0.2572170699999998,
+      "az_rms_m_s2": 0.549480994885511,
+      "max_wheel_load_n": 5925.66068,
+      "loaded_slip_proxy_peak_m_s": 0.3326267284651554
+    }
+  ],
+  "qa": {
+    "records": [
+      {
+        "episode": "shallow_mf52_prod_v2_r5_r7a_S9AL",
+        "samples": 4350,
+        "sha256": "418e099eb514dc6b28bc21227c2fa1d207df37c912a78ef507da2b3940287ab8",
+        "meta_sha256": "23ebc41b7667c91284c654c4df3e90e6a7484572a9175a5fd83bf96f970e2d48",
+        "saved_bytes": 127743504
+      },
+      {
+        "episode": "lift_v5_r7a_D10AR",
+        "samples": 4253,
+        "sha256": "192ed0e5c5a667a337bf482101edb380196031d5ff42fd80ce7bc53eb3b2afe0",
+        "meta_sha256": "502bacfcf9a959b64ef23127c7b1a7147a1540412074fac3ce6a4fa4d766d31b",
+        "saved_bytes": 21075978
+      }
+    ],
+    "verified_twice": true
+  }
+}
