@@ -101,6 +101,7 @@ def main(argv=None):
                    help='capture the 50 Hz wheel-lift schema on the centered vehicle; MF52 is the default')
     p.add_argument('--aligned-speed-cap-kph', type=float,
                    help='validated speed ceiling for an aligned sampling geometry')
+    p.add_argument('--sampling-r7', action='store_true', help='fixed single-track handoff and hold-speed capture')
     p.add_argument('--dry-run',action='store_true')
     p.add_argument('--engineering-profile')
     a=p.parse_args(argv)
@@ -118,9 +119,13 @@ def main(argv=None):
     if a.aligned_speed_cap_kph is not None and (
             not aligned or not .6 <= a.aligned_speed_cap_kph <= 25.):
         p.error('an aligned speed cap requires aligned capture and must be within 0.6–25 km/h')
+    if a.sampling_r7 and not (aligned and a.hold_speed_kph is not None and a.engineering_profile == 'e1'
+                              and a.shallow_model == 'tandem' and not a.passive_suspension):
+        p.error('R7 requires active E1 tandem hold capture')
+    max_depth = .06 if a.case == 'wide' else (.09 if a.sampling_r7 else .08)
     if aligned:
-        if a.depth_m > (.06 if a.case == 'wide' else .08):
-            p.error('aligned shallow capture caps depth at 6 cm wide and 8 cm for one track')
+        if a.depth_m > max_depth:
+            p.error('aligned shallow capture caps depth at 6 cm wide and 8 cm for one track (9 cm for R7)')
         if (not a.adaptive_speed or a.tire_model not in ('internal','mf52_research') or
                 a.mf52_operating_mode != 3114 or a.step_s != .0005 or
                 a.approach_distance_m not in range(10, 16) or
@@ -159,8 +164,8 @@ def main(argv=None):
             and not a.model_diagnostic and a.road_callback == 'none' and not a.dynamics_episode_id):
         a.engineering_profile = 'e1'
     if priority:
-        if a.depth_m > (.06 if a.case == 'wide' else .08):
-            p.error('traction-priority study caps depth at 6 cm wide and 8 cm for one track')
+        if a.depth_m > max_depth:
+            p.error('traction-priority study caps depth at 6 cm wide and 8 cm for one track (9 cm for R7)')
         if a.approach_distance_m is None:
             a.approach_distance_m = 10.
         if a.approach_distance_m not in range(10, 16):
@@ -244,6 +249,15 @@ def main(argv=None):
     a.use_tandem = supported and a.shallow_model!='native'
     if a.hold_speed_kph is not None and not a.use_tandem:
         p.error('constant speed needs the R5 tandem E1 plant')
+    if a.sampling_r7:
+        from ddevsim.scenarios.sampling import expert_for, REVISION as scope_revision
+        offset = a.center_y_m if a.case == 'wide' else (abs(a.center_y_m)-.63 if a.center_y_m is not None else 0.)
+        geom = [a.length_m*100, width*100, a.depth_m*100, (offset or 0.)*100, a.approach_distance_m]
+        if (any(abs(v-round(v))>1e-7 for v in geom)
+            or expert_for(a.case, list(map(round,geom))) != 'shallow_press'):
+            p.error('invalid R7 shallow scene')
+        # Explicit physical-depth study. Keep legacy effective depth for tuning.
+        a.speed_selection.update(study_scope=scope_revision, inside_depth_study=True)
     if a.use_tandem:
         from ddevsim.strategies.shallow_press.tandem.profile import tuning,recipe
         a.contact_recipe=recipe()
