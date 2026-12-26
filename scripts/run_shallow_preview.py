@@ -11,6 +11,7 @@ import hashlib
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'src'))
 from ddevsim.cosim import run_stepwise
+from ddevsim.vehicle_profiles.tandem import study
 from ddevsim.runtime.contracts import StrategyContext
 from ddevsim.runtime.run_workspace import claim_run,sha256_file,write_run_manifest
 from ddevsim.scenarios.pit import load_case
@@ -104,7 +105,6 @@ def main(argv=None):
     p.add_argument('--sampling-r7', action='store_true', help='fixed single-track handoff and hold-speed capture')
     p.add_argument('--dry-run',action='store_true')
     p.add_argument('--engineering-profile')
-    from ddevsim.vehicle_profiles.tandem import study
     p.add_argument('--tire-study', choices=tuple(study.VARIANTS), help='diagnostics only, no training files')
     a=p.parse_args(argv)
     if a.tire_study and not a.sampling_r7:

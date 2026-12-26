@@ -5,7 +5,7 @@ import sys
 import subprocess
 from verify_handoff import run_checks
 from audit_shared_tandem import ROOT, read, sha256_file
-from plan_shallow_press_batch import hold_job
+from plan_shallow_press_batch import case_args
 from ddevsim.vehicle_profiles.tandem.study import VARIANTS, geometry
 from dataclasses import asdict
 
@@ -26,7 +26,7 @@ def design():
 def check(folder, key, spec):
     case, row, v, variant = spec
     name = folder.name + "_" + key
-    args = hold_job(case, name, row, v)[0] + ["--tire-study", variant]
+    args = case_args(case,row) + ["--hold-speed-kph",str(v),"--sampling-r7","--tire-study",variant]
     path = ROOT / "runs/shallow_press" / case / name
     if path.exists():
         raise FileExistsError(path)
