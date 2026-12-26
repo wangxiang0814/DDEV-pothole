@@ -86,6 +86,7 @@ def test_verified_delivery(monkeypatch, tmp_path):
     )
     meta = tmp_path / "training_batch_metadata.json"
     meta.write_text(json.dumps(m))
+    monkeypatch.setattr(delivery, "audit_capture", lambda *args: None)
     rec = delivery.prepare(tmp_path, "example", digest)
     k = rec[0]
     dest = {}
@@ -184,3 +185,43 @@ def test_auto_handoff(side, depth, strategy):
         assert r["lift_scene"]["side"] == side
     else:
         assert r["config"]["crossing_kph"] == SPEED_BANDS[depth][0]
+
+
+def test_actual_intervals(tmp_path):
+    import numpy as np
+
+    m = dict(
+        samples=2,
+        native_step_s=0.0005,
+        sample_period_s=0.02,
+        side="left",
+        scenario=dict(length_m=0.5, width_m=0.8, depth_m=0.09),
+    )
+    rows = dict(
+        state_si=np.zeros((2, 23)),
+        target_next_si=np.zeros((2, 18)),
+        pit_ego=np.tile([0.5, 0.8, 0.09, 1.0, 0, 0, 1.0, 0], (2, 1)),
+        actions_native_si=np.zeros((2, 40, 9)),
+        actions_commanded_si=np.zeros((2, 9)),
+        actions_mean_si=np.zeros((2, 9)),
+        state_before_native=np.zeros((2, 133)),
+        state_after_native=np.zeros((2, 133)),
+        stage=[b"front", b"rear"],
+        target_wheel=[b"FL", b"RL"],
+        phase=[b"ENTRY", b"CLIMB"],
+        t0_s=[0, 0.02],
+        t1_s=[0.02, 0.04],
+    )
+    path = tmp_path / "a.npz"
+    np.savez(path, **rows)
+    delivery.audit_capture(path, m)
+    for delta in [
+        dict(t0_s=[0, 0.021]),
+        dict(target_wheel=[b"FL", b"RR"]),
+        dict(actions_mean_si=np.ones((2, 9))),
+        dict(state_before_native=np.ones((2, 133))),
+        dict(pit_ego=np.zeros((2, 8))),
+    ]:
+        np.savez(path, **dict(rows, **delta))
+        with pytest.raises(ValueError):
+            delivery.audit_capture(path, m)
