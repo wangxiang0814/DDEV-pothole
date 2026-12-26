@@ -115,21 +115,21 @@ def candidate(kind, d, n, rng):
     for wave in range(2):
         half = n // 2
         widths = u[1][wave]
-        length = []
+        sampled_lengths = []
         for b, rr in enumerate(np.array_split(np.arange(half), len(lengths))):
             for i in rr:
-                length.append(
+                sampled_lengths.append(
                     quantize((u[0][wave, i] * half - rr[0]) / len(rr), *lengths[b])
                 )
         if d == 9:
             # Equal quantized counts on the two sides of the shallow split.
-            length = [
+            sampled_lengths = [
                 min(74, length) if i < half // 2 else max(75, length)
-                for i, length in enumerate(length)
+                for i, length in enumerate(sampled_lengths)
             ]
         if wide and d == 5:
             # Preserve width strata while respecting the conditional depth bound.
-            for i, length in enumerate(length):
+            for i, length in enumerate(sampled_lengths):
                 feasible = [
                     j
                     for j in range(i, half)
@@ -143,7 +143,7 @@ def candidate(kind, d, n, rng):
                 if i not in feasible:
                     j = rng.choice(feasible)
                     widths[i], widths[j] = widths[j], widths[i]
-        for i, length in enumerate(length):
+        for i, length in enumerate(sampled_lengths):
             w = quantize(
                 widths[i],
                 170 if wide else 50,
