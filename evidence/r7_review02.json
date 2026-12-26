@@ -1,0 +1,468 @@
+{
+  "remote_root": "/home/ps/wangxiang/ddev-dynamics/datasets/_qa/r7_review02",
+  "error_units": [
+    "N*m",
+    "N",
+    "deg"
+  ],
+  "episodes": [
+    {
+      "id": "shallow_mf52_prod_v2_r5_r7review02_p1_s09_left",
+      "geometry": [
+        81,
+        84,
+        9,
+        5,
+        10
+      ],
+      "side": "left",
+      "target_kph": 0.83,
+      "status": "SIMULATION_PASS",
+      "solver": "COMPLETED",
+      "n": 4100,
+      "tail": 0,
+      "wheels": [
+        "FL",
+        "RL"
+      ],
+      "end_phase": "COMPLETE",
+      "end_speed_mps": -7.258971341482846e-09,
+      "criteria_passed": 31,
+      "criteria_count": 31,
+      "controls": 815,
+      "full_horizons": 796,
+      "sha256": {
+        "training.json": "5e6d9445c06a49611ca1c42ba97a7909383d1ea8ada19a59523125cd3e7c9759",
+        "training.npz": "5f92cf291b42c85ee7694b462c7ba1204a4039ff595021516c65ecbfffa5a174",
+        "actuator.npz": "675f069fd0e7eae596eeb88498bd60c384221ebab11b0e743d7c0cc1cd256e62",
+        "result.json": "77895ced13d986976851b19b87995733c9b28b898647d92a80b5f5750150ff42",
+        "run_manifest.json": "21462200bdfffb465263da2c66575a3f3c579e171cf18fca359b61d45f0f2d6b"
+      },
+      "trajectory": "ffcbf6d6c1f74bbc18ff46a3d53906813ee938d3e96ed145d81e6674f2ebd909",
+      "max_replay_error": [
+        0.0,
+        0.0,
+        1.7763568394002505e-15
+      ],
+      "hold_mae": [
+        0.15602520125039707,
+        0.5438570476883996,
+        0.07744626779150257
+      ],
+      "hold_peak": [
+        6.22191740224639,
+        86.03428718919577,
+        2.077833517981098
+      ],
+      "local_id": "r7review02_p1_s09_left",
+      "source_sha256": "22f66cbf7c18105d3e92314883cd3c5c9d0915a6ffaaa7824636536b149b644f",
+      "dirty": true,
+      "proof": "e4c82eaddf785fb65d31a945a25a55f59ed6e8f75da4f89aab65437a3105e0e3",
+      "bytes_retained": 200377708,
+      "bytes_raw": 200377708,
+      "logs_zipped": false,
+      "solver_wall_s": 458.28099999999904
+    },
+    {
+      "id": "shallow_mf52_prod_v2_r5_r7review02_p1_s09_right",
+      "geometry": [
+        81,
+        84,
+        9,
+        5,
+        10
+      ],
+      "side": "right",
+      "target_kph": 0.83,
+      "status": "SIMULATION_PASS",
+      "solver": "COMPLETED",
+      "n": 4100,
+      "tail": 0,
+      "wheels": [
+        "FR",
+        "RR"
+      ],
+      "end_phase": "COMPLETE",
+      "end_speed_mps": -6.385491511099082e-09,
+      "criteria_passed": 31,
+      "criteria_count": 31,
+      "controls": 815,
+      "full_horizons": 796,
+      "sha256": {
+        "training.json": "67583e236c5168444afc645c8b4e352c8381a78c0e0705dea7f19a0194a4086a",
+        "training.npz": "c53a707b2c1f17d359fc9ac525a2084cd2626998d4b6e4105ae86a45c5e1416f",
+        "actuator.npz": "43cf9bcf5111fdefb007d781e208d68d2df00e6a5e6f3888a22f7ec685c110fe",
+        "result.json": "97039a577cd899d315f2e6a3dd5a9b6994bf2823ae712691dcb4f04a452c3216",
+        "run_manifest.json": "11b10efaa53b5a4d9330840eea5f0b4393025f1da796051f75f642b7a65a7bb9"
+      },
+      "trajectory": "a261b98660771ebe35102979d0f8b95b88bb6590c7345229e6c947b8520dbd06",
+      "max_replay_error": [
+        0.0,
+        0.0,
+        1.7763568394002505e-15
+      ],
+      "hold_mae": [
+        0.15647539258240806,
+        0.5408170011313294,
+        0.07729226290354353
+      ],
+      "hold_peak": [
+        6.221917402246305,
+        86.03165132553613,
+        2.06634586756534
+      ],
+      "local_id": "r7review02_p1_s09_right",
+      "source_sha256": "22f66cbf7c18105d3e92314883cd3c5c9d0915a6ffaaa7824636536b149b644f",
+      "dirty": true,
+      "proof": "3e48fa2b22fd930f9058e5061597565bff026e6de68d4052b3f739e7fd1b846b",
+      "bytes_retained": 80474304,
+      "bytes_raw": 200396961,
+      "logs_zipped": true,
+      "solver_wall_s": 459.7029999999995
+    },
+    {
+      "id": "shallow_mf52_prod_v2_r5_r7review02_p1_w03_both",
+      "geometry": [
+        82,
+        193,
+        3,
+        -4,
+        11
+      ],
+      "side": "both",
+      "target_kph": 2.9,
+      "status": "SIMULATION_PASS",
+      "solver": "COMPLETED",
+      "n": 2000,
+      "tail": 0,
+      "wheels": [],
+      "end_phase": "COMPLETE",
+      "end_speed_mps": -6.080738655211289e-10,
+      "criteria_passed": 31,
+      "criteria_count": 31,
+      "controls": 395,
+      "full_horizons": 376,
+      "sha256": {
+        "training.json": "d3f4789e3e5ce46602acfc4986f0b39c820ecba8147d374e29acc3f91b9de59e",
+        "training.npz": "ae3087cacdaf2a4072b81f84c0859c47d94265869c0a1bef6d35d69b5d23b4ca",
+        "actuator.npz": "ec7a7de76b9bd317cddafe88d097d31f30e8a6bcd3262a275d383646fc015a1d",
+        "result.json": "e0f054ffa4023e195061a5dd6400f40788f96e2a19c6ccd3b86c1e8dd249e4e7",
+        "run_manifest.json": "68f2c47c6b4b5e1dab441af9aee60347fee1bde6f0e652dc44ad3725fccdc00f"
+      },
+      "trajectory": "63e6a1ede7e432dead08d4b7a574de9fe4b6903c5e0a89279b122fe9bbacfeea",
+      "max_replay_error": [
+        0.0,
+        0.0,
+        5.551115123125783e-17
+      ],
+      "hold_mae": [
+        0.2605130904097167,
+        1.8241990404651813,
+        7.953060597105021e-17
+      ],
+      "hold_peak": [
+        6.221917402202038,
+        86.03428718858368,
+        4.996003610813204e-16
+      ],
+      "local_id": "r7review02_p1_w03_both",
+      "source_sha256": "22f66cbf7c18105d3e92314883cd3c5c9d0915a6ffaaa7824636536b149b644f",
+      "dirty": true,
+      "proof": "48ad5b8914b03ca64748cd714973359a2ac74aa7931c5889d1d086ab564033c9",
+      "bytes_retained": 40388159,
+      "bytes_raw": 99778737,
+      "logs_zipped": true,
+      "solver_wall_s": 593.9380000000001
+    },
+    {
+      "id": "shallow_mf52_prod_v2_r5_r7review02_p1_w06_both",
+      "geometry": [
+        86,
+        178,
+        6,
+        3,
+        10
+      ],
+      "side": "both",
+      "target_kph": 1.09,
+      "status": "SIMULATION_PASS",
+      "solver": "COMPLETED",
+      "n": 3350,
+      "tail": 0,
+      "wheels": [],
+      "end_phase": "COMPLETE",
+      "end_speed_mps": -1.5675758183171462e-09,
+      "criteria_passed": 31,
+      "criteria_count": 31,
+      "controls": 665,
+      "full_horizons": 646,
+      "sha256": {
+        "training.json": "cc0c3a845d4d61e891f8bd4c8a1c1555c1b257601f02dc01e93cf79af42f0575",
+        "training.npz": "5771f9e7858b6f9c0fe08eef6dec57022d8f983b2528ed52106764f9c5367142",
+        "actuator.npz": "92a09dfbaf5c0609d43ed20fef3e8ca3ddb81866e88901b37e42c3e4af69c06c",
+        "result.json": "b3d75112513dcf8f5753592a0e8ab2cce3004444e59d08395a98c36fe6578f46",
+        "run_manifest.json": "dc3790436269442842ca8a103f634e96bc550ce7f57b121114ddce81c3065182"
+      },
+      "trajectory": "abf50f707ad83db78af12b149ea554f2b7ac1b4d2b78ba77d8d837947a05fab2",
+      "max_replay_error": [
+        0.0,
+        0.0,
+        5.551115123125783e-17
+      ],
+      "hold_mae": [
+        0.266289037108184,
+        1.1480075449752036,
+        1.1640511492032423e-16
+      ],
+      "hold_peak": [
+        6.221917402246362,
+        86.03428718919531,
+        5.551115123125783e-16
+      ],
+      "local_id": "r7review02_p1_w06_both",
+      "source_sha256": "22f66cbf7c18105d3e92314883cd3c5c9d0915a6ffaaa7824636536b149b644f",
+      "dirty": true,
+      "proof": "3aac6a9cee7628971c39fea3fa6f213631de8685325ced8ef7cbe5f04f0d7b09",
+      "bytes_retained": 65245934,
+      "bytes_raw": 164937736,
+      "logs_zipped": true,
+      "solver_wall_s": 298.26600000000144
+    },
+    {
+      "id": "lift_v5_r7review02_l1_l10_left",
+      "geometry": [
+        81,
+        84,
+        10,
+        5,
+        10
+      ],
+      "side": "left",
+      "target_kph": null,
+      "status": "PASS",
+      "solver": "COMPLETED",
+      "n": 4258,
+      "tail": 3,
+      "wheels": [
+        "FL",
+        "RL"
+      ],
+      "end_phase": "COMPLETE",
+      "end_speed_mps": -8.227619539863639e-07,
+      "criteria_passed": 26,
+      "criteria_count": 26,
+      "controls": 847,
+      "full_horizons": 827,
+      "sha256": {
+        "training.json": "861236582f8b5f78fdbceb35977b447679d81c0331414f454faea2f8f4ac9bf6",
+        "training.npz": "7416b9b0de7b493924bd51b77b05da75611e4cc1e35dad1ee4d22cfcb5bdeacc",
+        "actuator.npz": "47298170126ce1cb873cc96507bbc1e7936802c01b834f324bfd81014fca6a27",
+        "result.json": "a2756189d1baac4195086692953117db59e8a5885859b963f0e25e40c2caa160",
+        "run_manifest.json": "cd3c9942033eb3f89a6eda9b45ef15fcb57e531cba795c1216baced444ebbee9"
+      },
+      "trajectory": "7a63dd1333fbddf06e8c2486f0d2033572695db67e343796805ef84c3b1eb549",
+      "max_replay_error": [
+        0.0,
+        0.0,
+        3.552713678800501e-15
+      ],
+      "hold_mae": [
+        0.22827901299506123,
+        1.0387638166718072,
+        0.2124882386759544
+      ],
+      "hold_peak": [
+        6.221917402224108,
+        25.621131048874304,
+        3.8999999999909107
+      ],
+      "local_id": "r7review02_l1_l10_left",
+      "source_sha256": "85aa53af2f1b8ff66c6d624d01dd4f34ceab5e228a575c5fcf991b0857d454d8",
+      "dirty": true,
+      "proof": "a699c4dc21fd0fcebb14aa6c257a3321d392232f341ad4f2d12fa80104266f27",
+      "bytes_retained": 52860474,
+      "bytes_raw": 52860474,
+      "logs_zipped": false,
+      "solver_wall_s": 261.2659999999996
+    },
+    {
+      "id": "lift_v5_r7review02_l1_l10_right",
+      "geometry": [
+        81,
+        84,
+        10,
+        5,
+        10
+      ],
+      "side": "right",
+      "target_kph": null,
+      "status": "PASS",
+      "solver": "COMPLETED",
+      "n": 4258,
+      "tail": 3,
+      "wheels": [
+        "FR",
+        "RR"
+      ],
+      "end_phase": "COMPLETE",
+      "end_speed_mps": -8.037497863731374e-07,
+      "criteria_passed": 26,
+      "criteria_count": 26,
+      "controls": 847,
+      "full_horizons": 827,
+      "sha256": {
+        "training.json": "5588fd64c1db22ee07117da58f9b9f1553ee94face5e97669e571c45a3357f15",
+        "training.npz": "f5cba85a020c0c7532838b749db731829d7052d798326211af02c1b9aced50e1",
+        "actuator.npz": "e31edeeac3c938034e6d3554dc30e152ef6e756e086c637702d75a21157937a9",
+        "result.json": "de45e754e1bc6f8a2eaa887576207759d564f5196bd7b4676ae55e6c5dc5cd64",
+        "run_manifest.json": "a5ca3d92d45919b155bfe9fcc41db2f3aa9fc00791cd68b531897f73d4365e0b"
+      },
+      "trajectory": "cd1817fc9b9c2817f42cf120e225617d61eb0ff5465767e76e7980968f9e2b9d",
+      "max_replay_error": [
+        0.0,
+        0.0,
+        3.552713678800501e-15
+      ],
+      "hold_mae": [
+        0.22826940453877873,
+        1.0386004500790487,
+        0.21243634025459684
+      ],
+      "hold_peak": [
+        6.221917402224129,
+        25.621131048874304,
+        3.8999999999909107
+      ],
+      "local_id": "r7review02_l1_l10_right",
+      "source_sha256": "85aa53af2f1b8ff66c6d624d01dd4f34ceab5e228a575c5fcf991b0857d454d8",
+      "dirty": true,
+      "proof": "37fe15ed260c68f8af7e8157341a36d665a532fd7f597ce7936667391907834b",
+      "bytes_retained": 31852370,
+      "bytes_raw": 52944218,
+      "logs_zipped": true,
+      "solver_wall_s": 250.14099999999962
+    },
+    {
+      "id": "lift_v5_r7review02_l1_l38_left",
+      "geometry": [
+        86,
+        73,
+        38,
+        -8,
+        10
+      ],
+      "side": "left",
+      "target_kph": null,
+      "status": "PASS",
+      "solver": "COMPLETED",
+      "n": 4688,
+      "tail": 3,
+      "wheels": [
+        "FL",
+        "RL"
+      ],
+      "end_phase": "COMPLETE",
+      "end_speed_mps": -6.719158834336789e-09,
+      "criteria_passed": 26,
+      "criteria_count": 26,
+      "controls": 933,
+      "full_horizons": 913,
+      "sha256": {
+        "training.json": "0ba2d964cb53746b82a87a10843fcb05e1eb84f3e3ee57a8ff9cdf52f7da8451",
+        "training.npz": "98bed2696d183b9b5990163ee97cec09077e698d17957646824f5981b1262b0e",
+        "actuator.npz": "d01c5d4aa1743646042fa4fb3e9dd4bb72683e214edc933963d1bfe1cd7a41af",
+        "result.json": "40cfb2910b3de21fb05260ae54a8a6d04ccbe184cde028372d68f5dab360bdc6",
+        "run_manifest.json": "bf7ab214ef082bbc093384d4842dfbb149041c1061649b79ea455d86f8c0c6b2"
+      },
+      "trajectory": "50419f2de9ffd191707cf002a1d5c6179635eb6ab2e405a88fda1ff1acfb4f63",
+      "max_replay_error": [
+        0.0,
+        0.0,
+        1.4210854715202004e-14
+      ],
+      "hold_mae": [
+        0.20831350880965224,
+        1.4069468053453822,
+        0.20358797793390454
+      ],
+      "hold_peak": [
+        6.221917402246241,
+        25.621131048874304,
+        3.8999999999999666
+      ],
+      "local_id": "r7review02_l1_l38_left",
+      "source_sha256": "85aa53af2f1b8ff66c6d624d01dd4f34ceab5e228a575c5fcf991b0857d454d8",
+      "dirty": true,
+      "proof": "e616dd4973ab4d5f82d0a73c73461a4ba996526055e17978349470f73e0c1ce9",
+      "bytes_retained": 34731098,
+      "bytes_raw": 57944799,
+      "logs_zipped": true,
+      "solver_wall_s": 417.6090000000004
+    },
+    {
+      "id": "lift_v5_r7review02_l1_l38_right",
+      "geometry": [
+        86,
+        73,
+        38,
+        -8,
+        10
+      ],
+      "side": "right",
+      "target_kph": null,
+      "status": "PASS",
+      "solver": "COMPLETED",
+      "n": 4688,
+      "tail": 3,
+      "wheels": [
+        "FR",
+        "RR"
+      ],
+      "end_phase": "COMPLETE",
+      "end_speed_mps": -7.221888595292954e-09,
+      "criteria_passed": 26,
+      "criteria_count": 26,
+      "controls": 933,
+      "full_horizons": 913,
+      "sha256": {
+        "training.json": "3d57f05ca81652cc6afcb458ca9da0e9fb56222c1506034053b4afdf43106038",
+        "training.npz": "01e0427b4e4f40f17b607b0a4c09d29318d7147444f74c4ba9bc89d1aa02318d",
+        "actuator.npz": "4c439e435cebe0711020c426c18855d35ed630eebc754a09fc9341bbe78ceb13",
+        "result.json": "e83a598ff5162a2ed76c5fcc60f945696f8e96ff1731fa40362b85f4d07efcc3",
+        "run_manifest.json": "3a5643b4d8f3c1edef81ecdc4a4b18c203c4e77ca58c5da1e95aa051b0b0d2a7"
+      },
+      "trajectory": "06dcd7d93990b9581e1bfcb68b177519b3271ba74ce5e4454096ec8b2d73f331",
+      "max_replay_error": [
+        0.0,
+        0.0,
+        1.4210854715202004e-14
+      ],
+      "hold_mae": [
+        0.20829754000959178,
+        1.4070658562219072,
+        0.20360183806172286
+      ],
+      "hold_peak": [
+        6.221917402246241,
+        25.621131048874304,
+        3.899999999999995
+      ],
+      "local_id": "r7review02_l1_l38_right",
+      "source_sha256": "85aa53af2f1b8ff66c6d624d01dd4f34ceab5e228a575c5fcf991b0857d454d8",
+      "dirty": true,
+      "proof": "dd6f41612a2078ac41afe01d60370156264a5eb7621e8efa7612d0442434ab2b",
+      "bytes_retained": 34750831,
+      "bytes_raw": 58052547,
+      "logs_zipped": true,
+      "solver_wall_s": 186.45299999999952
+    }
+  ],
+  "capture_commit": "73e23bbd892a66c7185ed8fcffc85e73e1d169a5",
+  "m7_revision": "e7b9e6b",
+  "e1_sha256": "2dc8c85e065da140f31f5a54c5903238d115e33e7b5f176e6ecb03b9047c0bf5",
+  "formal_plan_sha256": "3f2d8a269096bdb806ec5083276c7c678f185b988b0a58cb8f21d8cda8d9f889",
+  "local_tests": 755,
+  "formal_started": false,
+  "training_started": false,
+  "space_projection_bytes_at_max_observed_archived_per_expert": 118276986986
+}

@@ -55,7 +55,23 @@ python -u scripts/run_r7_campaign.py --watch
 /home/ps/wangxiang/ddev-dynamics/datasets/_qa/r7_review01/shallow_press/shallow_mf52_prod_v2_r5_r7review01_s03_left/
 ```
 
-本次用单轮入口采集。并发调度与传输重叠采用隔离测试，未启动多轮原生压测。2,048 个正式场景只做了离线预检。
+单轮旧样例已补传原始 result.json 和 run_manifest.json，M7 可直接读取。该样例没有完整子步请求，不能用首步复制或反推补齐。以下八轮均为新格式。2,048 个正式场景只做了离线预检。
+
+## 八轮预实验结论
+
+[逐轮证据、文件摘要和误差](../evidence/r7_review02.json) 对应采集提交 73e23bb，服务器 M7 版本 e7b9e6b。原生求解、任务筛查、五文件上传回读与 M7 实读均为 8/8，八份轨迹摘要各不相同。工作树另有文档与测试改动，保留 dirty 标记和采集源码摘要。未改 E1、车型、专家逻辑或 M7。
+
+| 坑深 | 轮迹 | 每轮帧数 | 每轮尾步 | 每轮通过项 | 每轮规划点 |
+|---|---|---:|---:|---:|---:|
+| 9 cm | 左、右 | 4,100 | 0 | 31/31 | 815 |
+| 3 cm | 宽坑 | 2,000 | 0 | 31/31 | 395 |
+| 6 cm | 宽坑 | 3,350 | 0 | 31/31 | 665 |
+| 10 cm | 左、右 | 4,258 | 3 | 26/26 | 847 |
+| 38 cm | 左、右 | 4,688 | 3 | 26/26 | 933 |
+
+全部轮次均到达 COMPLETE。31,442 帧包含 1,257,680 个子步，另存 12 个尾步。按 25 帧历史、每 5 帧查询，6,250 个规划点中 6,094 个拥有完整的未来 100 步动作。每区间以实测上一步执行值初始化，逐子步计算一阶响应及斜率限制。8 轮均未触发幅值或功率限制。转矩和悬架力重算最大误差均为零，转角不超过 1.43 × 10⁻¹⁴ °。首步请求保持 20 ms 时，执行均值的最大绝对误差分别达 6.22 N·m、86.03 N 和 3.90°。只检验了数据与执行器响应，未做模型闭环验证。后续宜比较 50 Hz 等效请求与首步保持基线。
+
+本机观察到两路仿真时间同时推进，第三路等待。正式采集建议先使用 `--workers 2 --archive-logs`，既有自适应入口仍可使用。八轮含每组首轮未压缩日志共占 540,680,878 字节，原始为 887,293,180 字节。按每个专家 1,022 轮取本次已归档最大值、2 轮取本次原始最大值估算，正式数据约 110.2 GiB。样例覆盖有限，不能当作容量上界。按批次核对剩余空间与已验证条数。
 
 ## 采样与数据分组
 
@@ -75,7 +91,7 @@ python -u scripts/run_r7_campaign.py --watch
 
 ## 数据格式
 
-服务器每轮原子落盘三份文件。training.json 由本地 training_batch_metadata.json 增加远端 ID、长度、摘要等字段生成。含 channels 的顺序、单位与 SI 比例，scenario、phase_events、任务与资格、sampling、actuator_trace 及来源。原始本地 training.json 保持不变。正式任务与诊断分离，不上传视频或整个 TruckSim 工作目录。
+R7 交付 v2 每轮原子落盘五份文件。除 training.json、training.npz、actuator.npz，增加未经改写的 result.json 和 run_manifest.json。两份验收件的大小和 SHA-256 记录在 acceptance_files，批量元数据的 provenance.run_manifest_sha256 和 result_sha256 提供独立摘要。历史 manifest_sha256 仍指控制器配置或发布清单。服务器按固定文件名逐份复核，任何一份不符都不能计为已交付。training.json 由本地 training_batch_metadata.json 增加远端 ID、长度、摘要等字段生成。含 channels 的顺序、单位与 SI 比例，scenario、phase_events、任务与资格、sampling、actuator_trace 及来源。原始本地 training.json 保持不变。正式任务与诊断分离，不上传视频或整个 TruckSim 工作目录。
 
 | training.npz 数组 | 每个 20 ms 区间的数据 |
 |---|---|
@@ -90,9 +106,16 @@ python -u scripts/run_r7_campaign.py --watch
 
 actuator.npz 中 request_native 为每个区间首步的专家原始请求，applied_native 为限幅后施加值，转向单位为度，训练包 SI 数组中为弧度。另含功率、功、限幅及速率冲突信息。按 t0_s 对齐前 samples 行，尾部可能多一行未凑齐 40 步的记录。模仿原始专家与学习实际执行动作要区分这两类标签。浅坑期望速度读取 speed_command.target_kph。深坑分段调速，不提供虚构的单一恒速目标。
 
+### 子步请求和服务器验收
+
+- [旁路记录](../src/ddevsim/dynamics_data/request_trace.py) 位于两个专家物理轮位映射之后、共用 E1 的滤波和限幅之前。E1 源文件与现有通道版本保持不变。actuator.npz 新增 request_substeps_native，形状为 [N,40,9]。第 i 个区间的第 j 个请求作用于从 t0_s[i] + 0.0005 × j 开始的子步，控制回调参数是该子步结束时间。单位依次为四个 N·m、四个 N、一个 °。转角换算为 rad 后才能和 training.npz 中的实际施加量比较。
+- 第 0 子步等于 request_native[:N]。不足 40 步的末段单独存为 request_tail_native，形状为 [excluded_tail_steps,9]，不补零、不生成训练帧。首步请求保持 20 ms 的执行结果可能不同于真实执行均值。不要将执行均值当作 E1 请求。采集端不改变原 M7 的动作监督、目标速度输入或训练划分。
+- 原始 run_manifest.json 中浅坑 training_json_sha256 指向未增加交付字段的本地 training.json。不能当作服务器 training.json 的文件摘要。交付回读使用 delivery.json 中的规范化 metadata 摘要。R7 正式训练应沿用 sampling.split，按 group_id 检查隔离，仅训练集参与归一化。浅坑目标速度作为已知指令输入时需提供有效位，深坑不虚构统一车速。
+- [八轮预实验](../scripts/r7_pilot8.py) 固定 wave=0、split=qa。服务器路径为 /home/ps/wangxiang/ddev-dynamics/datasets/_qa/r7_review02/ 下的 shallow_press 和 wheel_lift。读取脚本 [audit_r7_pilot_m7.py](../scripts/audit_r7_pilot_m7.py) 在服务器 ST-VDiD-m7 的现有环境中运行，调用原版 data.load、history.windows、data.targets，不启动训练。独立复算只适用于未触发幅值、功率限幅的工况，遇到这类限幅会拒绝给出简化复算结果。
+
 ## 开发验证范围
 
 - 两期共 2,048 个本地 ID 和 2,048 个远端 ID 均唯一。逐层比对通过用户审核的 46 行配额。1,184 个带深度的几何点，合并配对后共 1,136 个分组。宽坑左偏、居中、右偏分别为 148、24、148 轮。深坑和浅坑生成的输入均经各自计划加载器检查。按本轮历史排除记录重新生成与本地计划一致。没有对 2,048 轮逐个启动求解。
 - 复核现有 22 条交接轨迹和一条宽坑轨迹的状态、动作、场景和 FSM。交接轨迹虽有 22 个不同的训练包文件摘要，但只有 18 个不同的原生状态与动作联合摘要。例如 S9AL 与 S9CL 的几何不同，状态与动作却完全相同。因此正式计划增加了运动组合排除，上传前还要查实际轨迹摘要。
-- 使用两个已有 QA 副本（S9AL 4,350 步、D10AR 4,253 步）在服务器 `/home/ps/wangxiang/ddev-dynamics/datasets/_qa/r7_2048_interface` 测试三文件接收和二次回读。两份均校验通过，第二次未重复上传。断网中断、仅补传、继续采集、日志归档、异常文件拒绝使用本地隔离测试。未向正式目录写入本批轨迹，未启动训练。
-- 本机工作区测试为 742 项通过，10 条依赖弃用警告。
+- 使用两个已有 QA 副本（S9AL 4,350 步、D10AR 4,253 步）在服务器 `/home/ps/wangxiang/ddev-dynamics/datasets/_qa/r7_2048_interface` 测试历史三文件接收和二次回读。两份均校验通过，第二次未重复上传。断网中断、仅补传、继续采集、日志归档、异常文件拒绝使用本地隔离测试。未向正式目录写入本批轨迹，未启动训练。
+- 本机工作区测试为 755 项通过，10 条依赖弃用警告。

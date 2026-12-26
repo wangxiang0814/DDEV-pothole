@@ -1,5 +1,7 @@
 # DDEV TruckSim 专家策略平台
 
+**R7 八轮预实验**　[双专家 8/8 与服务器 M7 复核](docs/R7_CAMPAIGN.md) · [逐轮证据](evidence/r7_review02.json)。五文件交付包含 E1 前 2 kHz 请求、首步与实际动作。正式 2,048 轮尚未启动。
+
 **R7 单轮审核**　[场景初始化与看板](docs/R7_CAMPAIGN.md) · [样例回执与字段形状](evidence/r7_review01.json)。终端可使用 `python -u scripts/run_r7_campaign.py --watch` 只读查看进度。
 
 **R7 双专家 2,048 轮采集**　[启动、续传和数据字典](docs/R7_CAMPAIGN.md) · [逐轮计划](evidence/r7_2048_plan.csv)。两期各 1,024 轮，默认命令只预检，显式加入 `--execute` 才执行。
