@@ -17,19 +17,28 @@ root.mkdir(parents=True, exist_ok=True)
 target = root / episode_id
 staging = pathlib.Path(tempfile.mkdtemp(prefix=".incoming-", dir=root))
 try:
-    digest = hashlib.sha256()
-    count = 0
-    with (staging / "training.npz").open("wb") as out:
-        for chunk in iter(lambda: sys.stdin.buffer.read(1024 * 1024), b""):
-            count += len(chunk)
-            if count > header["byte_count"]:
-                raise ValueError("unexpected upload length")
-            out.write(chunk)
-            digest.update(chunk)
-        out.flush()
-        os.fsync(out.fileno())
-    if count != header["byte_count"] or digest.hexdigest() != header["sha256"]:
-        raise ValueError("payload digest mismatch")
+    files = [("training.npz",header)]
+    if "actuator_trace" in header:
+        files.append(("actuator.npz",header["actuator_trace"]))
+    for name,spec in files:
+        digest = hashlib.sha256()
+        remaining = spec["byte_count"]
+        if not isinstance(remaining,int) or remaining <= 0:
+            raise ValueError("invalid upload length")
+        with (staging / name).open("wb") as out:
+            while remaining:
+                chunk=sys.stdin.buffer.read(min(remaining,1024*1024))
+                if not chunk:
+                    raise ValueError("truncated payload")
+                out.write(chunk)
+                digest.update(chunk)
+                remaining-=len(chunk)
+            out.flush()
+            os.fsync(out.fileno())
+        if digest.hexdigest()!=spec["sha256"]:
+            raise ValueError("payload digest mismatch")
+    if sys.stdin.buffer.read(1):
+        raise ValueError("unexpected upload length")
     with (staging / "training.json").open("w", encoding="utf-8") as out:
         json.dump(header, out, ensure_ascii=False, indent=2)
         out.flush()
@@ -45,8 +54,8 @@ try:
         status = "stored"
     except OSError:
         prior = json.loads((target / "training.json").read_text())
-        stored_digest = hashlib.sha256((target / "training.npz").read_bytes()).hexdigest()
-        if prior != header or stored_digest != header["sha256"]:
+        if prior != header or any(hashlib.sha256((target/name).read_bytes()).hexdigest()!=spec["sha256"]
+                                  for name,spec in files):
             raise ValueError("server episode ID already contains different data")
         status = "duplicate"
     fd = os.open(root, os.O_RDONLY)
@@ -92,6 +101,12 @@ def upload(path, metadata, *, host, remote_dir, remote_python):
     data = path.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     header = dict(metadata, sha256=digest, byte_count=len(data))
+    if "actuator_trace" in header:
+        trace=path.with_name("actuator.npz").read_bytes()
+        spec=header["actuator_trace"]
+        if len(trace)!=spec["byte_count"] or hashlib.sha256(trace).hexdigest()!=spec["sha256"]:
+            raise ValueError("actuator archive changed")
+        data+=trace
     command = shlex.join([remote_python, "-c", RECEIVER, remote_dir])
     result = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8",
                              host, command], input=json.dumps(header, ensure_ascii=True).encode() + b"\n" + data,

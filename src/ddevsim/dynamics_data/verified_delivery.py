@@ -26,6 +26,11 @@ for key in json.load(sys.stdin):
         for block in iter(lambda:f.read(1048576),b''):h.update(block)
     if meta['episode_id']!=key or meta['sha256']!=h.hexdigest() or meta['byte_count']!=data.stat().st_size:
         raise ValueError('inconsistent remote episode '+key)
+    if "actuator_trace" in meta:
+        trace=p/"actuator.npz"
+        spec=meta["actuator_trace"]
+        if trace.stat().st_size!=spec["byte_count"] or hashlib.sha256(trace.read_bytes()).hexdigest()!=spec["sha256"]:
+            raise ValueError("inconsistent actuator trace "+key)
     rows[key]=hashlib.sha256(json.dumps(meta,sort_keys=True,allow_nan=False).encode()).hexdigest()
 print(json.dumps(rows))
 """
@@ -44,6 +49,84 @@ def readback(keys, *, host, remote_dir, remote_python):
     if r.returncode:
         raise RuntimeError(r.stderr[-1000:])
     return json.loads(r.stdout)
+
+
+def campaign_audit(a, meta, row):
+    """Validate stored projections against physical channels, action order and events."""
+    import numpy as np
+    from types import SimpleNamespace
+    from .lift_training import schema, training_arrays
+
+    c = meta["channels"]
+    if (
+        c != schema(c["export_names"], c["import_names"])
+        or row["side"] != meta["side"]
+        or row["expert"] != meta["expert_strategy"]
+    ):
+        raise ValueError("training channel or expert mismatch")
+    length, w, d, y, x = row["geometry"]
+    center = (
+        y if row["side"] == "both" else (63 + y) * (1 if row["side"] == "left" else -1)
+    )
+    scenario = meta["scenario"]
+    if any(
+        not np.isclose(scenario[k], v, atol=1e-9, rtol=0)
+        for k, v in dict(
+            length_m=length / 100,
+            width_m=w / 100,
+            depth_m=d / 100,
+            center_y_m=center / 100,
+            start_station_m=x,
+            approach_distance_m=x,
+            friction=0.7,
+        ).items()
+    ):
+        raise ValueError("wrong campaign geometry")
+    if row["expert"] == "shallow_press" and (
+        meta["speed_command"]["mode"] != "hold"
+        or meta["speed_command"]["target_kph"] != row["target_kph"]
+    ):
+        raise ValueError("wrong target speed")
+    rebuilt = training_arrays(
+        SimpleNamespace(arrays=lambda: dict(a)), c["export_names"], scenario
+    )
+    for name in (
+        "state_si",
+        "target_next_si",
+        "pit_ego",
+        "pit_vertices_ego_m",
+        "pit_edge_center_x_ego_m",
+    ):
+        if rebuilt[name].shape != a[name].shape or not np.allclose(
+            rebuilt[name], a[name], atol=1e-9, rtol=0
+        ):
+            raise ValueError("bad projection " + name)
+    if not np.array_equal(a["actions_commanded_si"], a["actions_native_si"][:, 0]):
+        raise ValueError("applied action mismatch")
+    events = meta["phase_events"]
+    times = np.array([e["time_s"] for e in events])
+    if (
+        not len(events)
+        or not np.isfinite(times).all()
+        or np.any(np.diff(times) <= 0)
+        or not np.allclose(
+            [e["command_timestamp_s"] for e in events],
+            times + 0.0005,
+            atol=1e-8,
+            rtol=0,
+        )
+    ):
+        raise ValueError("invalid event time")
+    ix = np.searchsorted(times, a["t0_s"], side="right") - 1
+    for k in ("stage", "phase", "target_wheel"):
+        if min(ix) < 0 or not np.array_equal(
+            a[k], np.asarray([e[k] for e in events], dtype="S")[ix]
+        ):
+            raise ValueError("FSM mismatch: " + k)
+    h = hashlib.sha256()
+    for k in ("state_before_native", "actions_native_si", "state_after_native"):
+        h.update(a[k].tobytes())
+    return h.hexdigest()
 
 
 def audit_capture(data, meta):
@@ -107,8 +190,11 @@ def audit_capture(data, meta):
     ):
         raise ValueError("physical phase labels")
 
+    if "sampling" in meta:
+        return campaign_audit(a, meta, meta["sampling"])
 
-def prepare(folder, episode, expected_sha):
+
+def prepare(folder, episode, expected_sha, *, sampling=None, actuator_sha=None):
     meta = json.loads(
         (folder / "training_batch_metadata.json").read_text(encoding="utf8")
     )
@@ -126,7 +212,27 @@ def prepare(folder, episode, expected_sha):
     digest = sha256_file(data)
     if digest != expected_sha:
         raise ValueError("local archive changed: " + episode)
-    audit_capture(data, meta)
+    if sampling is not None:
+        trace = folder / "actuator.npz"
+        if trace.is_symlink() or sha256_file(trace) != actuator_sha:
+            raise ValueError("local actuator trace changed")
+        spec = dict(
+            sha256=actuator_sha,
+            byte_count=trace.stat().st_size,
+            filename="actuator.npz",
+            action_units=["N*m"] * 4 + ["N"] * 4 + ["deg"],
+            alignment="first samples rows at t0_s; optional partial tail excluded",
+        )
+        if "sampling" in meta and (
+            meta["sampling"] != sampling or meta["actuator_trace"] != spec
+        ):
+            raise ValueError("changed sampling metadata")
+        meta.update(sampling=sampling, actuator_trace=spec)
+    trajectory = audit_capture(data, meta)
+    if sampling is not None:
+        if not trajectory or meta.get("trajectory_sha256", trajectory) != trajectory:
+            raise ValueError("trajectory digest mismatch")
+        meta["trajectory_sha256"] = trajectory
     header = dict(remote_metadata(meta), sha256=digest, byte_count=data.stat().st_size)
     proof = hashlib.sha256(
         json.dumps(header, sort_keys=True, allow_nan=False).encode()

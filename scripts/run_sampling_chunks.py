@@ -1,9 +1,10 @@
 """Bounded R7 dispatch: verify local records -> deliver -> read back -> optional archive."""
 
 import argparse
-import json
 import os
 import shutil
+import subprocess
+import time
 import sys
 from pathlib import Path
 from contextlib import contextmanager
@@ -51,9 +52,43 @@ def exclusive(path):
         yield
 
 
-def dispatch(args):
+def record_trajectories(path, proofs):
+    hashes = shallow.read(path) if path.exists() else {}
+    by_name = {eid: digest for digest, eid in hashes.items()}
+    for _, _, meta, _ in proofs:
+        digest = meta["trajectory_sha256"]
+        episode = meta["episode_id"]
+        if digest in hashes and hashes[digest] != episode:
+            raise ValueError(
+                f"duplicate state and action trajectory: {episode} and {hashes[digest]}"
+            )
+        if by_name.get(episode, digest) != digest:
+            raise ValueError("changed trajectory: " + episode)
+        hashes[digest] = episode
+        by_name[episode] = digest
+    shallow.write(path, hashes)
+
+
+def transfer(proofs, dest, retries):
+    for attempt in range(retries + 1):
+        try:
+            return deliver(proofs, dest)
+        except (OSError, subprocess.TimeoutExpired, RuntimeError) as exc:
+            if attempt >= retries:
+                raise
+            delay = 5 * (2**attempt)
+            print(
+                f"Transfer interrupted: {exc}. Recheck remote files in {delay}s.",
+                flush=True,
+            )
+            time.sleep(delay)
+
+
+def dispatch(args, *, prepared=None, sampling=None, registry=None):
     validate_identifier(args.batch_id)
-    strategy, jobs, identity, legacy = load(args.plan.resolve(), args.batch_id)
+    strategy, jobs, identity, legacy = prepared or load(
+        args.plan.resolve(), args.batch_id
+    )
     remote = args.remote_dir or REMOTE + strategy + "_tandem_3114_v1_e1_50hz_r7"
     dest = dict(host=args.ssh_host, remote_dir=remote, remote_python=args.remote_python)
     print(
@@ -85,6 +120,7 @@ def dispatch(args):
             raise ValueError("missing verified batch record")
         shallow.write(progress, state)
         cache = state["verified"]
+        failed = []
         for start in range(0, len(jobs), args.chunk_size):
             chunk = jobs[start : start + args.chunk_size]
             print(
@@ -101,7 +137,10 @@ def dispatch(args):
                 j
                 for j in chunk
                 if j[0] not in cache
-                and not prev["episodes"].get(j[0], {}).get("imitation_trainable")
+                and (
+                    not prev["episodes"].get(j[0], {}).get("imitation_trainable")
+                    or prev["episodes"][j[0]].get("error")
+                )
             ]
             if pending and not args.sync_only:
                 if (
@@ -124,13 +163,24 @@ def dispatch(args):
                 else:
                     with exclusive(batch / "batch.lock"):
                         code = lift.collect(local, pending, identity, legacy, batch)
-                if code:
+                if code and sampling is None:
                     raise RuntimeError(
                         "failed local qualification; group retained, see training_batch.json"
                     )
             entries = (
                 shallow.read(record_path)["episodes"] if record_path.exists() else {}
             )
+            # Individual failures remain in the ledger; never upload or archive
+            # them. Stop on a completely failed group (e.g. unavailable license).
+            if sampling is not None and pending and not args.sync_only and code:
+                if not any(
+                    entries.get(j[0], {}).get("imitation_trainable")
+                    and not entries[j[0]].get("error")
+                    for j in pending
+                ):
+                    raise RuntimeError(
+                        "no qualified captures in pending group; see training_batch.json"
+                    )
             proofs = []
             for episode, folder, _, _ in chunk:
                 info = entries.get(episode)
@@ -139,6 +189,14 @@ def dispatch(args):
                         continue
                     raise ValueError("missing episode " + episode)
                 if (
+                    sampling is not None
+                    and episode not in cache
+                    and (info.get("error") or not info.get("imitation_trainable"))
+                ):
+                    failed.append(episode)
+                    print(f"INELIGIBLE {episode} | retained locally", flush=True)
+                    continue
+                if (
                     not info.get("imitation_trainable")
                     or info.get("error")
                     or Path(info["local"]) != folder
@@ -146,18 +204,40 @@ def dispatch(args):
                     or folder.resolve() != folder.absolute()
                 ):
                     raise ValueError("ineligible or unsafe record " + episode)
-                proof = prepare(folder, episode, info["local_sha256"])
+                if sampling is None:
+                    proof = prepare(folder, episode, info["local_sha256"])
+                else:
+                    proof = prepare(
+                        folder,
+                        episode,
+                        info["local_sha256"],
+                        sampling=sampling[episode],
+                        actuator_sha=info["actuator_sha256"],
+                    )
                 if episode in cache and cache[episode]["proof"] != proof[3]:
                     raise ValueError("local metadata changed")
                 proofs.append(proof)
             if not proofs:
                 continue
+            if sampling is not None:
+                record_trajectories(registry, proofs)
+                for _, path, meta, _ in proofs:
+                    shallow.write(path.with_name("training_batch_metadata.json"), meta)
+                print(
+                    f"{args.batch_id} | qualified {sum(bool(e.get('imitation_trainable')) for e in entries.values())}/{len(jobs)} | {sum(p[2]['samples'] for p in proofs)} frames checked",
+                    flush=True,
+                )
             if args.local_only:
                 continue
-            verified = deliver(proofs, dest)
+            verified = transfer(proofs, dest, getattr(args, "retries", 0))
             for key, path, meta, proof in proofs:
                 cache[meta["episode_id"]] = dict(
-                    remote_id=key, proof=verified[key], sha256=sha256_file(path)
+                    remote_id=key,
+                    proof=verified[key],
+                    sha256=sha256_file(path),
+                    samples=meta.get("samples"),
+                    trajectory_sha256=meta.get("trajectory_sha256"),
+                    actuator_sha256=meta.get("actuator_trace", {}).get("sha256"),
                 )
             shallow.write(progress, state)
             print(f"Read back and verified {len(cache)}/{len(jobs)}", flush=True)
@@ -171,6 +251,9 @@ def dispatch(args):
                         continue
                     saved += archive_logs(path.parent, ROOT / "runs")
                 print(f"Lossless log savings: {saved / 1e6:.1f} MB", flush=True)
+        if failed:
+            print(f"{len(failed)} unqualified episodes; see {record_path}", flush=True)
+            return 1
         if args.sync_only and len(cache) != len(jobs):
             print("Some episodes have not been collected. No simulations started.")
             return 1
