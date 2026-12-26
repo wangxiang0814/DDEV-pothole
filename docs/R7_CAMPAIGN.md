@@ -26,13 +26,36 @@ python -u scripts/run_r7_campaign.py --wave 2 --execute --archive-logs
 python -u scripts/run_r7_campaign.py --execute --archive-logs
 ```
 
-每期先浅坑后深坑，各 512 轮。默认每 8 轮核验上传一次。浅坑用两个独立进程，深坑顺序执行。单许可证可加 `--workers 1`。每组开始前检查空间，保留 20 GB 余量，并按每个待运行工况预留 300 MB。空间不足时停止，不能由此推断整批一定装得下。保持终端打开，按轮查看工况、求解状态、合格数、SHA 回读进度及归档节省量。
+每期先浅坑后深坑，各 512 轮。默认每 8 轮核验上传一次。深坑和浅坑都支持自适应并行。单许可证可加 `--workers 1`。每组开始前检查空间，保留 20 GB 余量，并按每个待运行工况预留 300 MB。空间不足时停止，不能由此推断整批一定装得下。保持终端打开，按轮查看工况、求解状态、合格数、SHA 回读进度及归档节省量。
 
 - 中断后使用相同命令续跑，已记录合格的轨迹只复核，不重跑。网络错误默认再试 2 次，每次先查远端已有文件。原生命令中断留下的不完整目录不会被覆盖。异常工况留在本机，未通过不得计入有效数量。若一整组待运行工况均失败、摘要冲突、发生重复轨迹或代码和输入变更，程序会停止，先处理对应原因。不会静默换点。
 - 如只补传第一期已有数据，运行 `python -u scripts/run_r7_campaign.py --wave 1 --sync-only --execute --archive-logs`。不启动求解器。缺少轮次返回非零。只在本机采集可用 `--execute --local-only`，此模式不能归档或补传。首次选择的目标路径及 SSH 别名需保持一致。
 - 批次目录为 `runs/_batches/r7_2048_p1`、`l1`、`p2`、`l2`（均带 r7_2048_ 前缀）。每个目录的 training_batch.json 保存本地资格，delivery.json 保存上传回执。两期共用计划目录中的 trajectory_hashes.json。只有四份回执各 512 条通过回读，才算完成 2,048 条交付。
-- 默认服务器为 SSH 别名 `ddev-pi`，目标根目录 `/home/ps/wangxiang/ddev-dynamics/datasets/raw`，下分 `shallow_press_tandem_3114_v1_e1_50hz_r7` 和 `wheel_lift_tandem_3114_v1_e1_50hz_r7`。用 `--ssh-host`、`--remote-root` 覆盖。服务器每轮的目录以 episodes.csv 内的 remote_episode_id 命名。
+- 默认服务器为 SSH 别名 `ddev-pi`，目标根目录 `/home/ps/wangxiang/ddev-dynamics/datasets/raw`，按批次和专家分为 `r7_2048/shallow_press/` 和 `r7_2048/wheel_lift/`，首次正式接收时创建。用 `--ssh-host`、`--remote-root` 覆盖。服务器每轮的目录以 episodes.csv 内的 remote_episode_id 命名。
 - 仅在显式使用 `--archive-logs` 且整组校验成功后才压缩白名单内的高频 CSV 和诊断日志。逐文件读取 ZIP 校验摘要，再释放未压缩副本。各分批计划首轮及 `--keep` 指定的本地完整 ID 保留原日志。需要时从 verified_logs.zip 还原。训练文件、执行器记录、车辆与场景文件、VS 回放均留在本地。
+
+## 终端看板与并发
+
+运行时约每 10 秒输出总进度、合格数、失败数、上传回读数、剩余空间和各求解器的仿真时间。可另开 PowerShell 在项目根目录单独查看，每 5 秒刷新。Ctrl+C 只关闭该监视窗口。
+
+```powershell
+python -u scripts/run_r7_campaign.py --watch
+```
+
+- p1、p2 表示两期浅坑，l1、l2 表示两期深坑。求解完成、训练资格与服务器校验分开统计。总进度包含两期，尚未过组内检查的预取轨迹不计入已检查数。
+- 默认 `--workers max` 根据物理核心、进程亲和性和可用内存设资源上限，缺少资源统计时回退到 2。初始最多开启两个求解器，连续观察到所有在跑任务的仿真时间同时推进才递增。该上限不代表授权席位或实测最佳并发。已知席位受限时用 `--workers N` 指定固定数量。每轮使用独立的进程、Simfile 和运行目录。
+- 在检查、上传和压缩上一组时可以预先求解后续轨迹。每次预取最多为组长和进程上限中的较大值。默认两个并发上传连接，可指定 `--upload-workers 1` 至 `4`。加大上传组长会增加临时存储占用，不等同于提高求解速度。上传异常退出后可能留有尚未审核的预取轨迹，重启原命令继续审核。不要用旧入口同时执行本计划。
+- 正式采集时对照检查初始状态、物理路面、求解器回显和显示网格。历史模板中的 Right Single-Wheel Deep Pothole 是固定描述，方向以实际坐标和轮位为准。初始距离从车辆参考点量到坑前沿，坑中心的纵向坐标还要加半个坑长。
+
+## 单轮审核样例
+
+[审核记录与数组形状](../evidence/r7_review01.json)。本轮为独立左轮迹浅坑，split 为 qa，不计入正式数据。起点 (0,0)，坑前沿 13 m，中心 (13.395, 0.54) m，距原点 13.40588 m。左侧轮迹中心 +0.63 m，偏移 −0.09 m 表示向车身中心。物理路面表的纵横范围为 13.00–13.79 m 和 0.11–0.97 m。左前、左后最低路面高度 −0.03 m，右侧均为 0。仿真持续 42 s，得到 2,100 个完整区间。审核目录为
+
+```text
+/home/ps/wangxiang/ddev-dynamics/datasets/_qa/r7_review01/shallow_press/shallow_mf52_prod_v2_r5_r7review01_s03_left/
+```
+
+本次用单轮入口采集。并发调度与传输重叠采用隔离测试，未启动多轮原生压测。2,048 个正式场景只做了离线预检。
 
 ## 采样与数据分组
 

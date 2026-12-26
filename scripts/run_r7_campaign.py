@@ -9,6 +9,8 @@ import run_sampling_chunks as chunks
 import plan_shallow_press_batch as press
 from plan_wheel_lift_batch import LiftScene, MANIFEST
 from r7_design import design, key, validate, lift_gain
+from r7_scene_audit import check_plan_scene
+import r7_runtime
 from ddevsim.runtime.run_workspace import validate_identifier, sha256_file
 from ddevsim.dynamics_data.lift_upload import remote_episode_id
 
@@ -256,9 +258,16 @@ def preflight(folder, tag, seed):
                 )
             if not ok:
                 raise ValueError("campaign row mismatch: " + eid)
+            check_plan_scene(
+                r, cmd, LiftScene(**scene) if strategy == "wheel_lift" else None
+            )
         identity.update(
             campaign_sha256=sha256_file(folder / "campaign.json"),
             dispatcher_sha256=sha256_file(Path(chunks.__file__)),
+            queue_sha256=sha256_file(Path(r7_runtime.__file__)),
+            scene_check_sha256=sha256_file(
+                Path(__file__).with_name("r7_scene_audit.py")
+            ),
         )
         ready[part] = (loaded, records)
         print(
@@ -273,6 +282,15 @@ def run(args):
     validate_identifier(tag)
     if len(tag) > 30:
         raise ValueError("campaign ID too long")
+    if args.watch:
+        return r7_runtime.watch(ROOT, tag)
+    args.adaptive = args.workers == "max"
+    args.workers = r7_runtime.capacity() if args.adaptive else int(args.workers)
+    args.pipeline = True
+    print(
+        f"Solver ceiling {args.workers} | adaptive={args.adaptive} | transfer group={args.chunk_size}",
+        flush=True,
+    )
     folder = ROOT / "runs/_plans" / tag
     if folder.absolute() != folder.resolve():
         raise ValueError("linked plan path")
@@ -303,17 +321,13 @@ def run(args):
             )
             opt = argparse.Namespace(**vars(args))
             opt.batch_id = batch
-            opt.remote_dir = (
-                args.remote_root.rstrip("/")
-                + "/"
-                + loaded[0]
-                + "_tandem_3114_v1_e1_50hz_r7"
-            )
+            opt.remote_dir = args.remote_root.rstrip("/") + "/" + tag + "/" + loaded[0]
             rc = chunks.dispatch(
                 opt, prepared=loaded, sampling=records, registry=registry
             )
             if rc:
                 missing = True
+        print(r7_runtime.summary(ROOT, tag), flush=True)
         return int(missing)
 
 
@@ -333,6 +347,7 @@ def main():
     p.add_argument("--keep", nargs="*", default=[])
     p.add_argument("--reserve-gb", type=int, default=20)
     p.add_argument("--chunk-size", type=int, default=8)
+    p.add_argument("--upload-workers", type=int, choices=range(1, 5), default=2)
     p.add_argument(
         "--retries",
         type=int,
@@ -340,11 +355,25 @@ def main():
         default=2,
         help="network retries after rechecking server files",
     )
-    p.add_argument("--workers", type=int, choices=[1, 2], default=2)
+    p.add_argument(
+        "--workers",
+        default="max",
+        help="max adapts to live solver progress; integer forces a fixed pool",
+    )
+    p.add_argument(
+        "--watch", action="store_true", help="read-only local progress monitor"
+    )
     p.add_argument("--ssh-host", default=os.getenv("DDEV_DYNAMICS_SSH_HOST", "ddev-pi"))
     p.add_argument("--remote-root", default=chunks.REMOTE)
     p.add_argument("--remote-python", default="python3")
     args = p.parse_args()
+    if args.watch and args.execute:
+        p.error("--watch cannot execute a campaign")
+    if args.workers != "max" and (
+        not args.workers.isdecimal()
+        or not 1 <= int(args.workers) <= r7_runtime.capacity()
+    ):
+        p.error("worker count outside available CPU/memory budget")
     if (
         args.chunk_size < 2
         or args.chunk_size % 2

@@ -8,6 +8,7 @@ import time
 import sys
 from pathlib import Path
 from contextlib import contextmanager
+from r7_runtime import native_window
 import collect_shallow_press_batch as shallow
 import collect_wheel_lift_batch as lift
 from ddevsim.dynamics_data.verified_delivery import archive_logs, deliver, prepare
@@ -69,10 +70,10 @@ def record_trajectories(path, proofs):
     shallow.write(path, hashes)
 
 
-def transfer(proofs, dest, retries):
+def transfer(proofs, dest, retries, workers=1):
     for attempt in range(retries + 1):
         try:
-            return deliver(proofs, dest)
+            return deliver(proofs, dest, workers=workers)
         except (OSError, subprocess.TimeoutExpired, RuntimeError) as exc:
             if attempt >= retries:
                 raise
@@ -121,136 +122,167 @@ def dispatch(args, *, prepared=None, sampling=None, registry=None):
         shallow.write(progress, state)
         cache = state["verified"]
         failed = []
-        for start in range(0, len(jobs), args.chunk_size):
-            chunk = jobs[start : start + args.chunk_size]
-            print(
-                f"[{start + 1}-{start + len(chunk)}/{len(jobs)}] verifying", flush=True
-            )
-            prev = (
-                shallow.read(record_path)
-                if record_path.exists()
-                else {"identity": identity, "episodes": {}}
-            )
-            if prev["identity"] != identity:
-                raise ValueError("collector record changed")
-            pending = [
-                j
-                for j in chunk
-                if j[0] not in cache
-                and (
-                    not prev["episodes"].get(j[0], {}).get("imitation_trainable")
-                    or prev["episodes"][j[0]].get("error")
-                )
-            ]
-            if pending and not args.sync_only:
-                if (
-                    shutil.disk_usage(ROOT).free
-                    < args.reserve_gb * 10**9 + len(pending) * 300_000_000
-                ):
-                    raise RuntimeError(
-                        "free space below reserve; verify/upload completed captures first"
-                    )
-                local = argparse.Namespace(
-                    batch_id=args.batch_id,
-                    limit=None,
-                    workers=args.workers,
-                    local_only=True,
-                    compact_logs=False,
-                    sync_only=False,
-                )
-                if strategy == "shallow_press":
-                    code = shallow.execute(pending, identity, local)
-                else:
-                    with exclusive(batch / "batch.lock"):
-                        code = lift.collect(local, pending, identity, legacy, batch)
-                if code and sampling is None:
-                    raise RuntimeError(
-                        "failed local qualification; group retained, see training_batch.json"
-                    )
-            entries = (
-                shallow.read(record_path)["episodes"] if record_path.exists() else {}
-            )
-            # Individual failures remain in the ledger; never upload or archive
-            # them. Stop on a completely failed group (e.g. unavailable license).
-            if sampling is not None and pending and not args.sync_only and code:
-                if not any(
-                    entries.get(j[0], {}).get("imitation_trainable")
-                    and not entries[j[0]].get("error")
-                    for j in pending
-                ):
-                    raise RuntimeError(
-                        "no qualified captures in pending group; see training_batch.json"
-                    )
-            proofs = []
-            for episode, folder, _, _ in chunk:
-                info = entries.get(episode)
-                if not info:
-                    if args.sync_only and episode not in cache:
-                        continue
-                    raise ValueError("missing episode " + episode)
-                if (
-                    sampling is not None
-                    and episode not in cache
-                    and (info.get("error") or not info.get("imitation_trainable"))
-                ):
-                    failed.append(episode)
-                    print(f"INELIGIBLE {episode} | retained locally", flush=True)
-                    continue
-                if (
-                    not info.get("imitation_trainable")
-                    or info.get("error")
-                    or Path(info["local"]) != folder
-                    or folder.name != episode
-                    or folder.resolve() != folder.absolute()
-                ):
-                    raise ValueError("ineligible or unsafe record " + episode)
-                if sampling is None:
-                    proof = prepare(folder, episode, info["local_sha256"])
-                else:
-                    proof = prepare(
-                        folder,
-                        episode,
-                        info["local_sha256"],
-                        sampling=sampling[episode],
-                        actuator_sha=info["actuator_sha256"],
-                    )
-                if episode in cache and cache[episode]["proof"] != proof[3]:
-                    raise ValueError("local metadata changed")
-                proofs.append(proof)
-            if not proofs:
-                continue
-            if sampling is not None:
-                record_trajectories(registry, proofs)
-                for _, path, meta, _ in proofs:
-                    shallow.write(path.with_name("training_batch_metadata.json"), meta)
+        existing = set(cache)
+        if record_path.exists():
+            existing.update(shallow.read(record_path)["episodes"])
+        with native_window(ROOT, batch, jobs, args, sampling, existing) as window:
+            for start in range(0, len(jobs), args.chunk_size):
+                chunk = jobs[start : start + args.chunk_size]
                 print(
-                    f"{args.batch_id} | qualified {sum(bool(e.get('imitation_trainable')) for e in entries.values())}/{len(jobs)} | {sum(p[2]['samples'] for p in proofs)} frames checked",
+                    f"[{start + 1}-{start + len(chunk)}/{len(jobs)}] verifying",
                     flush=True,
                 )
-            if args.local_only:
-                continue
-            verified = transfer(proofs, dest, getattr(args, "retries", 0))
-            for key, path, meta, proof in proofs:
-                cache[meta["episode_id"]] = dict(
-                    remote_id=key,
-                    proof=verified[key],
-                    sha256=sha256_file(path),
-                    samples=meta.get("samples"),
-                    trajectory_sha256=meta.get("trajectory_sha256"),
-                    actuator_sha256=meta.get("actuator_trace", {}).get("sha256"),
+                prev = (
+                    shallow.read(record_path)
+                    if record_path.exists()
+                    else {"identity": identity, "episodes": {}}
                 )
-            shallow.write(progress, state)
-            print(f"Read back and verified {len(cache)}/{len(jobs)}", flush=True)
-            if args.archive_logs and len(proofs) == len(chunk):
-                saved = 0
-                for _, path, meta, _ in proofs:
-                    if (
-                        meta["episode_id"] == jobs[0][0]
-                        or meta["episode_id"] in args.keep
+                if prev["identity"] != identity:
+                    raise ValueError("collector record changed")
+                pending = [
+                    j
+                    for j in chunk
+                    if j[0] not in cache
+                    and (
+                        not prev["episodes"].get(j[0], {}).get("imitation_trainable")
+                        or prev["episodes"][j[0]].get("error")
+                    )
+                ]
+                if pending and not args.sync_only:
+                    if window is not None:
+                        window.wait_group(start, len(chunk))
+                    elif (
+                        shutil.disk_usage(ROOT).free
+                        < args.reserve_gb * 10**9 + len(pending) * 300_000_000
                     ):
+                        raise RuntimeError(
+                            "free space below reserve; verify/upload completed captures first"
+                        )
+                    local = argparse.Namespace(
+                        batch_id=args.batch_id,
+                        limit=None,
+                        workers=min(2, args.workers)
+                        if window is not None
+                        else args.workers,
+                        local_only=True,
+                        compact_logs=False,
+                        sync_only=False,
+                    )
+                    if strategy == "shallow_press":
+                        code = shallow.execute(pending, identity, local)
+                    else:
+                        with exclusive(batch / "batch.lock"):
+                            code = lift.collect(local, pending, identity, legacy, batch)
+                    if code and sampling is None:
+                        raise RuntimeError(
+                            "failed local qualification; group retained, see training_batch.json"
+                        )
+                if window is not None and pending and record_path.is_file():
+                    ledger = shallow.read(record_path)
+                    for eid, *_ in pending:
+                        if eid in window.timing and eid in ledger["episodes"]:
+                            ledger["episodes"][eid]["solver_wall_s"] = window.timing[
+                                eid
+                            ]
+                    ledger["planned"] = len(jobs)
+                    shallow.write(record_path, ledger)
+                entries = (
+                    shallow.read(record_path)["episodes"]
+                    if record_path.exists()
+                    else {}
+                )
+                # Individual failures remain in the ledger; never upload or archive
+                # them. Stop on a completely failed group (e.g. unavailable license).
+                if sampling is not None and pending and not args.sync_only and code:
+                    if not any(
+                        entries.get(j[0], {}).get("imitation_trainable")
+                        and not entries[j[0]].get("error")
+                        for j in pending
+                    ):
+                        raise RuntimeError(
+                            "no qualified captures in pending group; see training_batch.json"
+                        )
+                proofs = []
+                for episode, folder, _, _ in chunk:
+                    info = entries.get(episode)
+                    if not info:
+                        if args.sync_only and episode not in cache:
+                            continue
+                        raise ValueError("missing episode " + episode)
+                    if (
+                        sampling is not None
+                        and episode not in cache
+                        and (info.get("error") or not info.get("imitation_trainable"))
+                    ):
+                        failed.append(episode)
+                        print(f"INELIGIBLE {episode} | retained locally", flush=True)
                         continue
-                    saved += archive_logs(path.parent, ROOT / "runs")
-                print(f"Lossless log savings: {saved / 1e6:.1f} MB", flush=True)
+                    if (
+                        not info.get("imitation_trainable")
+                        or info.get("error")
+                        or Path(info["local"]) != folder
+                        or folder.name != episode
+                        or folder.resolve() != folder.absolute()
+                    ):
+                        raise ValueError("ineligible or unsafe record " + episode)
+                    if sampling is None:
+                        proof = prepare(folder, episode, info["local_sha256"])
+                    else:
+                        if sampling[episode].get("revision") == "r7_lhs2048_v1":
+                            from r7_scene_audit import check_native_scene
+
+                            check_native_scene(folder, sampling[episode])
+                        proof = prepare(
+                            folder,
+                            episode,
+                            info["local_sha256"],
+                            sampling=sampling[episode],
+                            actuator_sha=info["actuator_sha256"],
+                        )
+                    if episode in cache and cache[episode]["proof"] != proof[3]:
+                        raise ValueError("local metadata changed")
+                    proofs.append(proof)
+                if not proofs:
+                    continue
+                if sampling is not None:
+                    record_trajectories(registry, proofs)
+                    for _, path, meta, _ in proofs:
+                        shallow.write(
+                            path.with_name("training_batch_metadata.json"), meta
+                        )
+                    print(
+                        f"{args.batch_id} | qualified {sum(bool(e.get('imitation_trainable')) for e in entries.values())}/{len(jobs)} | {sum(p[2]['samples'] for p in proofs)} frames checked",
+                        flush=True,
+                    )
+                if args.local_only:
+                    continue
+                verified = transfer(
+                    proofs,
+                    dest,
+                    getattr(args, "retries", 0),
+                    getattr(args, "upload_workers", 1),
+                )
+                for key, path, meta, proof in proofs:
+                    cache[meta["episode_id"]] = dict(
+                        remote_id=key,
+                        proof=verified[key],
+                        sha256=sha256_file(path),
+                        samples=meta.get("samples"),
+                        trajectory_sha256=meta.get("trajectory_sha256"),
+                        actuator_sha256=meta.get("actuator_trace", {}).get("sha256"),
+                    )
+                shallow.write(progress, state)
+                print(f"Read back and verified {len(cache)}/{len(jobs)}", flush=True)
+                if args.archive_logs and len(proofs) == len(chunk):
+                    saved = 0
+                    for _, path, meta, _ in proofs:
+                        if (
+                            meta["episode_id"] == jobs[0][0]
+                            or meta["episode_id"] in args.keep
+                        ):
+                            continue
+                        saved += archive_logs(path.parent, ROOT / "runs")
+                    print(f"Lossless log savings: {saved / 1e6:.1f} MB", flush=True)
         if failed:
             print(f"{len(failed)} unqualified episodes; see {record_path}", flush=True)
             return 1

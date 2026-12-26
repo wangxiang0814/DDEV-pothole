@@ -1,0 +1,346 @@
+{
+  "scope": "isolated QA; not production",
+  "source_commit": "1c8f657",
+  "local": "runs/shallow_press/left_track/r7review01_s03_left",
+  "remote": "/home/ps/wangxiang/ddev-dynamics/datasets/_qa/r7_review01/shallow_press/shallow_mf52_prod_v2_r5_r7review01_s03_left",
+  "receipt": {
+    "remote_id": "shallow_mf52_prod_v2_r5_r7review01_s03_left",
+    "proof": "5a0883c4fab0efa25c98e880d2555dcc87e936870e82c1fbf6d1c4c1ac08abc6",
+    "sha256": "ce22154302adb3dfebb889ab3f5713b8d8682cd4ba594e7ba69017b25b67a2f5",
+    "samples": 2100,
+    "trajectory_sha256": "d76d598ea3f5b9d56e6374497950f23e8419328a2856eec4de80e83266513bbc",
+    "actuator_sha256": "d00a91cf4156c7ff169f23695f4badc19d4959307b1d4d37730172790ea5e119"
+  },
+  "task": "SIMULATION_PASS",
+  "command": {
+    "mode": "hold",
+    "target_kph": 2.74,
+    "revision": "tandem_speed_hold_v4",
+    "damper_fraction": 0.5
+  },
+  "sampling": {
+    "kind": "single",
+    "geometry": [
+      79,
+      86,
+      3,
+      -9,
+      13
+    ],
+    "wave": 0,
+    "split": "qa",
+    "group": "single_03_left",
+    "target_kph": 2.74,
+    "cap": 8.382,
+    "side": "left",
+    "campaign": "r7review01",
+    "revision": "r7_lhs2048_v1",
+    "expert": "shallow_press",
+    "run_id": "s03_left",
+    "group_id": "r7review01_single_03_left"
+  },
+  "training_npz": {
+    "t0_s": [
+      [
+        2100
+      ],
+      "float64"
+    ],
+    "t1_s": [
+      [
+        2100
+      ],
+      "float64"
+    ],
+    "state_before_native": [
+      [
+        2100,
+        133
+      ],
+      "float64"
+    ],
+    "state_after_native": [
+      [
+        2100,
+        133
+      ],
+      "float64"
+    ],
+    "actions_native_si": [
+      [
+        2100,
+        40,
+        9
+      ],
+      "float64"
+    ],
+    "actions_commanded_si": [
+      [
+        2100,
+        9
+      ],
+      "float64"
+    ],
+    "actions_mean_si": [
+      [
+        2100,
+        9
+      ],
+      "float64"
+    ],
+    "stage": [
+      [
+        2100
+      ],
+      "|S32"
+    ],
+    "phase": [
+      [
+        2100
+      ],
+      "|S32"
+    ],
+    "target_wheel": [
+      [
+        2100
+      ],
+      "|S32"
+    ],
+    "pit_vertices_ego_m": [
+      [
+        2100,
+        4,
+        2
+      ],
+      "float64"
+    ],
+    "pit_edge_center_x_ego_m": [
+      [
+        2100,
+        2
+      ],
+      "float64"
+    ],
+    "state_si": [
+      [
+        2100,
+        23
+      ],
+      "float64"
+    ],
+    "target_next_si": [
+      [
+        2100,
+        18
+      ],
+      "float64"
+    ],
+    "pit_ego": [
+      [
+        2100,
+        8
+      ],
+      "float64"
+    ]
+  },
+  "actuator_npz": {
+    "t0_s": [
+      [
+        2100
+      ],
+      "float64"
+    ],
+    "request_native": [
+      [
+        2100,
+        9
+      ],
+      "float64"
+    ],
+    "applied_native": [
+      [
+        2100,
+        9
+      ],
+      "float64"
+    ],
+    "net_work_j_end_first_step": [
+      [
+        2100,
+        8
+      ],
+      "float64"
+    ],
+    "power_w": [
+      [
+        2100,
+        8
+      ],
+      "float64"
+    ],
+    "limited": [
+      [
+        2100
+      ],
+      "bool"
+    ],
+    "cumulative_rate_conflicts": [
+      [
+        2100
+      ],
+      "float64"
+    ]
+  },
+  "native_dt_s": 0.0005,
+  "training_dt_s": 0.02,
+  "initial_pose": {
+    "Xo": 0.0,
+    "Yo": 0.0,
+    "Yaw": 0.0,
+    "Vx_SM": 0.0,
+    "Vy_SM": 0.0,
+    "Vz_SM": 0.0,
+    "X_L1": 0.004174779397066938,
+    "Y_L1": 0.6300006028130326,
+    "Y_R1": -0.6300006028130326,
+    "X_L2": -1.9210497289791109,
+    "Y_L2": 0.63,
+    "Y_R2": -0.63
+  },
+  "initial_pit_ego": [
+    0.79,
+    0.86,
+    0.03,
+    13.395,
+    0.54,
+    0.0,
+    13.405880239656028,
+    0.040291732146828345
+  ],
+  "pit_vertices": [
+    [
+      13.0,
+      0.11000000000000004
+    ],
+    [
+      13.0,
+      0.97
+    ],
+    [
+      13.79,
+      0.97
+    ],
+    [
+      13.79,
+      0.11000000000000004
+    ]
+  ],
+  "wheel_min_road_m": {
+    "L1": -0.030000000000000054,
+    "R1": 0.0,
+    "L2": -0.030000000000000027,
+    "R2": 0.0
+  },
+  "hold_mae_kph": 0.04264478764856874,
+  "max_lateral_m": 0.004783797120905,
+  "phase_events": [
+    {
+      "time_s": 0.0,
+      "command_timestamp_s": 0.0005,
+      "stage": "approach",
+      "phase": "APPROACH",
+      "target_wheel": ""
+    },
+    {
+      "time_s": 22.339999999993285,
+      "command_timestamp_s": 22.340499999993284,
+      "stage": "front",
+      "phase": "PREPARE",
+      "target_wheel": "FL"
+    },
+    {
+      "time_s": 23.119999999991467,
+      "command_timestamp_s": 23.120499999991466,
+      "stage": "front",
+      "phase": "ENTRY",
+      "target_wheel": "FL"
+    },
+    {
+      "time_s": 23.459999999990675,
+      "command_timestamp_s": 23.460499999990674,
+      "stage": "front",
+      "phase": "BOTTOM",
+      "target_wheel": "FL"
+    },
+    {
+      "time_s": 23.819999999989836,
+      "command_timestamp_s": 23.820499999989835,
+      "stage": "front",
+      "phase": "CLIMB",
+      "target_wheel": "FL"
+    },
+    {
+      "time_s": 24.49999999998825,
+      "command_timestamp_s": 24.50049999998825,
+      "stage": "rear",
+      "phase": "APPROACH",
+      "target_wheel": "RL"
+    },
+    {
+      "time_s": 24.879999999987366,
+      "command_timestamp_s": 24.880499999987364,
+      "stage": "rear",
+      "phase": "PREPARE",
+      "target_wheel": "RL"
+    },
+    {
+      "time_s": 25.6799999999855,
+      "command_timestamp_s": 25.6804999999855,
+      "stage": "rear",
+      "phase": "ENTRY",
+      "target_wheel": "RL"
+    },
+    {
+      "time_s": 26.01999999998471,
+      "command_timestamp_s": 26.020499999984708,
+      "stage": "rear",
+      "phase": "BOTTOM",
+      "target_wheel": "RL"
+    },
+    {
+      "time_s": 26.359999999983916,
+      "command_timestamp_s": 26.360499999983915,
+      "stage": "rear",
+      "phase": "CLIMB",
+      "target_wheel": "RL"
+    },
+    {
+      "time_s": 27.059999999982285,
+      "command_timestamp_s": 27.060499999982284,
+      "stage": "rear",
+      "phase": "RECOVERY",
+      "target_wheel": ""
+    },
+    {
+      "time_s": 27.219999999981912,
+      "command_timestamp_s": 27.22049999998191,
+      "stage": "rear",
+      "phase": "RUNOUT",
+      "target_wheel": ""
+    },
+    {
+      "time_s": 30.439999999974408,
+      "command_timestamp_s": 30.440499999974406,
+      "stage": "rear",
+      "phase": "STOPPING",
+      "target_wheel": ""
+    },
+    {
+      "time_s": 33.6199999999785,
+      "command_timestamp_s": 33.620499999978506,
+      "stage": "rear",
+      "phase": "COMPLETE",
+      "target_wheel": ""
+    }
+  ]
+}

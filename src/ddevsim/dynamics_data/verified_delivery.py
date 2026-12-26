@@ -240,7 +240,7 @@ def prepare(folder, episode, expected_sha, *, sampling=None, actuator_sha=None):
     return header["episode_id"], data, meta, proof
 
 
-def deliver(records, destination):
+def deliver(records, destination, *, workers=1):
     """Check the destination first. A conflict never triggers overwrite or log release."""
     expected = {key: proof for key, _, _, proof in records}
     if not records or len(expected) != len(records):
@@ -248,10 +248,21 @@ def deliver(records, destination):
     existing = readback(expected, **destination)
     if any(expected.get(k) != v for k, v in existing.items()):
         raise ValueError("remote data/metadata conflict")
-    for key, data, meta, proof in records:
-        if key not in existing:
-            upload(data, meta, **destination)
-            print("[uploaded]", key, flush=True)
+
+    def send(record):
+        key, data, meta, _ = record
+        upload(data, meta, **destination)
+        print("[uploaded]", key, flush=True)
+
+    pending = [r for r in records if r[0] not in existing]
+    if workers > 1 and len(pending) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(min(workers, len(pending))) as pool:
+            list(pool.map(send, pending))
+    else:
+        for record in pending:
+            send(record)
     if readback(expected, **destination) != expected:
         raise ValueError("incomplete remote readback")
     return expected
