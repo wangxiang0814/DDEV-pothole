@@ -12,6 +12,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from ddevsim.scenarios.sampling import REVISION, SINGLE_MAX_CM, SPEED_BANDS, expert_for
 from ddevsim.runtime.run_workspace import sha256_file, validate_identifier
 from ddevsim.strategies.shallow_press.adaptive_speed import REFERENCE_WIDTH_M, depth_factor
 from run_shallow_preview import main as inspect_worker
@@ -48,7 +49,7 @@ def boundary_cases(rows, maximum, *, wide):
              offset, distance) for length, width, depth, offset, distance in rows]
 
 
-def lhs(count, rng, boundaries, *, wide, maximum):
+def lhs(count, rng, boundaries, *, wide, maximum, fixed_single=False):
     width_min = 170 if wide else 50
     width_levels = 41 if wide else 51
     offset_margin = 83 if wide else 20
@@ -59,7 +60,7 @@ def lhs(count, rng, boundaries, *, wide, maximum):
         for length, width, depth, offset, distance in points:
             length_cm = 50 + int(length * 51)
             width_cm = width_min + int(width * width_levels)
-            depth_max = geometry_depth_limit(length_cm, width_cm, maximum, wide=wide)
+            depth_max = maximum if fixed_single and not wide else geometry_depth_limit(length_cm, width_cm, maximum, wide=wide)
             limit = min(20, width_cm // 2 - offset_margin)
             cases.append((length_cm, width_cm, 1 + int(depth * depth_max),
                           -limit + int(offset * (2 * limit + 1)), 10 + int(distance * 6)))
@@ -125,19 +126,82 @@ def make_plan(plan_id, seed):
     return dict(version=1, runs=runs), design
 
 
+def r7_scope():
+    return dict(limits(), revision=REVISION, single_max_depth_cm=SINGLE_MAX_CM,
+                speed_bands={str(k):list(v) for k,v in SPEED_BANDS.items()})
+
+
+def hold_job(case, run_id, row, speed):
+    if expert_for(case,row) != 'shallow_press':
+        raise ValueError("expected a shallow case")
+    low,high = SPEED_BANDS[row[2]]
+    if not low <= speed <= high:
+        raise ValueError("hold speed outside the study")
+    args=case_args(case,row)+["--hold-speed-kph",str(float(speed)),"--sampling-r7"]
+    dry=inspect_case(case,run_id,args)
+    selected=dry["speed_selection"]
+    if (not selected["constant_speed"] or selected["study_scope"]!=REVISION or
+        not selected["inside_depth_study"] or dry["config"]["crossing_kph"]!=speed or
+        dry["config"]["edge_speed_kph"]!=speed):
+        raise ValueError("setpoint or study mismatch")
+    return args,dict(target_kph=speed,controller_revision=selected["controller_revision"],
+                     approach_speed_cap_kph=selected["approach_speed_cap_kph"],
+                     stop_s=dry["scene"]["stop_s"])
+
+
+def hold_plan(plan_id,seed,*,pairs=172,wide_count=168):
+    """Integer LHS and mirrored speed strata, with deterministic boundary anchors."""
+    validate_identifier(plan_id)
+    if min(pairs,wide_count)<0 or not pairs+wide_count:
+        raise ValueError("nonnegative counts and a nonempty plan required")
+    rng=np.random.default_rng(seed)
+    runs,rows=[],[]
+    for wide,n in ((False,pairs),(True,wide_count)):
+        if not n:continue
+        maximum=limits()["wide_max_depth_cm"] if wide else SINGLE_MAX_CM
+        anchors=boundary_cases(WIDE_BOUNDARIES,maximum,wide=True) if wide else [
+            (l,w,d or maximum,y,x) for l,w,d,y,x in SINGLE_BOUNDARIES]
+        anchors=anchors[:n] if n>=len(anchors) else []
+        points=anchors+lhs(n-len(anchors),rng,anchors,wide=wide,maximum=maximum,fixed_single=True)
+        fractions=(rng.permutation(n)+rng.random(n))/n
+        for i,row in enumerate(points):
+            low,high=SPEED_BANDS[row[2]]
+            cases=("wide",) if wide else ("right_track","left_track")
+            cap=inspect_case(cases[0],"speed_cap",case_args(cases[0],row)+["--hold-speed-kph",str(low),"--sampling-r7"])["speed_selection"]["approach_speed_cap_kph"]
+            top=min(high,math.floor(cap*100)/100.)
+            if top<low:raise ValueError("insufficient approach distance")
+            speed=round(low+(top-low)*fractions[i],2)
+            for case in cases:
+                rid=f"{plan_id}_{len(runs)+1:03d}_{case}"
+                validate_identifier(rid)
+                args,settings=hold_job(case,rid,row,speed)
+                runs.append(dict(strategy="shallow_press",case=case,run_id=rid,args=args))
+                rows.append(dict(run_id=rid,case=case,geometry=list(row),**settings,
+                                 sampling="boundary" if i<len(anchors) else "lhs"))
+    if len({(r["case"],tuple(r["geometry"])) for r in rows})!=len(rows):
+        raise ValueError("duplicate geometry")
+    return dict(version=2,runs=runs),rows
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan-id", required=True)
     parser.add_argument("--seed", type=int, default=20261127)
+    parser.add_argument("--legacy-adaptive",action="store_true",help="reproduce the old fixed-size plan")
+    parser.add_argument("--pairs",type=int,default=172)
+    parser.add_argument("--wide-count",type=int,default=168)
     args = parser.parse_args()
-    plan, rows = make_plan(args.plan_id, args.seed)
+    if args.legacy_adaptive:
+        plan,rows=make_plan(args.plan_id,args.seed)
+    else:
+        plan,rows=hold_plan(args.plan_id,args.seed,pairs=args.pairs,wide_count=args.wide_count)
     out = ROOT / "runs" / "_plans" / args.plan_id
     out.mkdir(parents=True, exist_ok=False)
     plan_path = out / "plan.json"
     plan_path.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
     design = dict(seed=args.seed, method="integer Latin hypercube and boundary anchors",
                   plan_sha256=sha256_file(plan_path), controller_sha256=sha256_file(CONFIG),
-                  scope_sha256=sha256_file(SCOPE), scope=limits(), columns=COLS, cases=rows)
+                  scope_sha256=sha256_file(SCOPE), scope=limits() if args.legacy_adaptive else r7_scope(), columns=COLS, cases=rows)
     (out / "design.json").write_text(json.dumps(design, indent=2) + "\n", encoding="utf-8")
     print(plan_path)
     print(dict(Counter(row["case"] for row in rows)))

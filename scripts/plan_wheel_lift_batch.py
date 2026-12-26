@@ -8,6 +8,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
+from ddevsim.scenarios.sampling import LIFT_MIN_CM, expert_for
 from ddevsim.runtime.run_workspace import validate_identifier
 from ddevsim.strategies.wheel_lift.lift_scene import LiftScene, max_offset_cm
 
@@ -33,7 +34,7 @@ def sample_cases(count, seed, excluded=()):
         for length, width, depth, offset, distance in points:
             width_cm = 50 + int(width * 51)
             limit = max_offset_cm(width_cm)
-            cases.append((50 + int(length * 51), width_cm, 10 + int(depth * 31),
+            cases.append((50 + int(length * 51), width_cm, LIFT_MIN_CM + int(depth * (41-LIFT_MIN_CM)),
                           -limit + int(offset * (2 * limit + 1)), 10 + int(distance * 6)))
         if len(set(cases)) == count and not set(cases).intersection(blocked):
             return cases
@@ -79,6 +80,8 @@ def main():
     plan = {"version": 1, "runs": []}
     for index, (length, width, depth, offset, distance) in enumerate(cases, start=1):
         for side in ("right", "left"):
+            if expert_for(side+"_track",(length,width,depth,offset,distance))!="wheel_lift":
+                raise ValueError("not a lift geometry")
             scene = LiftScene(side, length, width, depth, offset)
             run_id = f"{args.plan_id}_{index:03d}_{side}"
             validate_identifier(run_id)

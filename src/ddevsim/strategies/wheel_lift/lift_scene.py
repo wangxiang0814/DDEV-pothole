@@ -4,6 +4,7 @@ import json
 import re
 
 from ddevsim.vehicle_profiles.tuned_ii import DEFAULT_PROFILE
+from ddevsim.scenarios.sampling import LIFT_MIN_CM, offset_limit
 
 
 # Endpoints for the responsive single-track profile. The long-pit endpoint
@@ -15,7 +16,7 @@ _FRONT_SUPPORT_FEEDBACK_N = (500., 550.)
 
 
 def max_offset_cm(width_cm: int) -> int:
-    return min(20, width_cm // 2 - 20)
+    return offset_limit(width_cm)
 
 
 def length_adjusted_crawl_timing(scene, front_brake_lead_m, rear_accel_ramp_s,
@@ -45,7 +46,7 @@ class LiftScene:
             raise ValueError('side must be left or right')
         if any(type(n) is not int for n in (self.length_cm, self.width_cm, self.depth_cm, self.offset_cm)):
             raise ValueError('scene dimensions and offset must be integer centimetres')
-        if not (50 <= self.length_cm <= 100 and 50 <= self.width_cm <= 100 and 10 <= self.depth_cm <= 40):
+        if not (50 <= self.length_cm <= 100 and 50 <= self.width_cm <= 100 and LIFT_MIN_CM <= self.depth_cm <= 40):
             raise ValueError('outside the single-track geometry study bounds')
         # 5 cm lip, 10 cm tyre half-width, 5 cm lateral allowance.
         if abs(self.offset_cm) > max_offset_cm(self.width_cm):

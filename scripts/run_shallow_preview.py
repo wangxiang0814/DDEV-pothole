@@ -269,7 +269,9 @@ def main(argv=None):
         lo,hi=SPEED_BANDS[round(a.depth_m*100)]
         if not lo <= a.hold_speed_kph <= hi:
             p.error('target outside R7 depth-specific speed band')
-        a.speed_selection.update(study_scope=scope_revision, inside_depth_study=lo <= a.hold_speed_kph <= hi)
+        a.speed_selection.update(study_scope=scope_revision,
+                                 legacy_inside_depth_study=a.speed_selection.get("inside_depth_study"),
+                                 inside_depth_study=lo <= a.hold_speed_kph <= hi)
     if a.use_tandem:
         from ddevsim.strategies.shallow_press.tandem.profile import tuning,recipe
         a.contact_recipe=recipe()

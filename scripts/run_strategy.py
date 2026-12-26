@@ -44,7 +44,72 @@ def main(argv=None):
     except ValueError as exc:
         parser.error(str(exc))
     scene_route = None
-    if args.strategy == 'auto':
+    if args.strategy == 'auto' and '--sampling-r7' not in extra:
+        # Preserve the legacy nominal demo when its exact whitelist applies.
+        nominal = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+        nominal.add_argument('--depth-m', required=True, type=float)
+        nominal.add_argument('--length-m', type=float, default=.8)
+        nominal.add_argument('--width-m', type=float, default=1.8 if args.case == 'wide' else .9)
+        dims, options = nominal.parse_known_args(extra)
+        try:
+            select_expert(args.case, dims.depth_m, dims.length_m, dims.width_m)
+        except ValueError:
+            extra.append('--sampling-r7')
+        else:
+            if options or .06 <= dims.depth_m <= .09:
+                extra.append('--sampling-r7')
+    if args.strategy == 'auto' and '--sampling-r7' in extra:
+        from ddevsim.scenarios.sampling import expert_for, REVISION
+        from ddevsim.runtime.run_workspace import validate_identifier
+        if any((args.manifest, args.reference_model, args.lift_scene, args.efficiency_profile,
+                args.engineering_profile, args.demonstration_config, args.dynamics_episode_id)):
+            parser.error('R7 uses the release E1 configuration')
+        scene = argparse.ArgumentParser(add_help=False,allow_abbrev=False)
+        scene.add_argument('--sampling-r7', action='store_true')
+        scene.add_argument('--depth-m', type=float, required=True)
+        scene.add_argument('--length-m', type=float, default=.8)
+        scene.add_argument('--width-m', type=float, default=1.8 if args.case == 'wide' else .9)
+        scene.add_argument('--offset-cm', type=int, default=0)
+        scene.add_argument('--hold-speed-kph',type=float)
+        geom=scene.parse_args(extra)
+        values=[geom.length_m*100,geom.width_m*100,geom.depth_m*100,geom.offset_cm,distance_m]
+        if any(abs(v-round(v))>1e-7 for v in values):
+            parser.error('use whole centimetres and whole metres of approach')
+        row=list(map(round,values))
+        coverage=args.case
+        try:
+            args.strategy=expert_for(coverage,row)
+            scene_route=dict(coverage=coverage,geometry=row,scope=REVISION,selected_strategy=args.strategy)
+            if args.strategy=='shallow_press':
+                from plan_shallow_press_batch import hold_job
+                if geom.hold_speed_kph is None:
+                    from ddevsim.scenarios.sampling import SPEED_BANDS
+                    geom.hold_speed_kph = SPEED_BANDS[row[2]][0]
+                extra,_=hold_job(coverage,'preflight',row,geom.hold_speed_kph)
+                # Approach is already forwarded by this launcher.
+                i=extra.index('--approach-distance-m')
+                del extra[i:i+2]
+            else:
+                from ddevsim.strategies.wheel_lift.lift_scene import LiftScene
+                if geom.hold_speed_kph is not None:
+                    parser.error('lift speed is set by the release manifest')
+                args.case='seed_repeat'
+                args.run_id=args.run_id or datetime.now().strftime('auto_%Y%m%d_%H%M%S_%f')
+                validate_identifier(args.run_id)
+                payload=vars(LiftScene(coverage.split('_')[0],*row[:4]))
+                if args.dry_run:
+                    print(json.dumps(dict(scene_route=scene_route,lift_scene=payload)))
+                    return 0
+                folder=ROOT/'runs/_plans/auto_r7'
+                folder.mkdir(parents=True,exist_ok=True)
+                args.lift_scene=folder/(args.run_id+'.json')
+                with args.lift_scene.open('x',encoding='utf8') as stream:
+                    json.dump(payload,stream)
+                args.lift_training_capture=True
+                extra=[]
+        except ValueError as exc:
+            parser.error(str(exc))
+    elif args.strategy == 'auto':
         if args.lift_scene is not None:
             parser.error('--lift-scene uses explicit --strategy wheel_lift')
         scene = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
@@ -77,7 +142,7 @@ def main(argv=None):
         run_id=args.run_id or datetime.now().strftime('%Y%m%d_%H%M%S_%f')
         command=[sys.executable,str(ROOT/'scripts/run_shallow_preview.py'),
                  '--case',args.case,'--run-id',run_id]
-        if args.approach_distance_m is not None or '--adaptive-speed' not in extra:
+        if args.approach_distance_m is not None or '--adaptive-speed' not in extra or scene_route and scene_route.get('scope'):
             command+=['--approach-distance-m',str(distance_m)]
         command+=extra
         if args.engineering_profile:
@@ -91,7 +156,11 @@ def main(argv=None):
         if checked.returncode:
             print(checked.stderr,file=sys.stderr);return checked.returncode
         if args.dry_run:
-            print(checked.stdout,end='');return 0
+            if scene_route and scene_route.get('scope'):
+                print(json.dumps(dict(json.loads(checked.stdout), scene_route=scene_route)))
+            else:
+                print(checked.stdout,end='')
+            return 0
         run=claim_run(ROOT/'runs',args.strategy,args.case,run_id)
         command+=['--claimed-output']
         with (run/'run.log').open('x',encoding='utf-8') as log:

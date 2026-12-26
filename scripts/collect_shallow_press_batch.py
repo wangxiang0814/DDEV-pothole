@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 
-from plan_shallow_press_batch import CONFIG, ROOT, SCOPE, case_args, geometry_depth_limit, limits
+from plan_shallow_press_batch import hold_job, r7_scope, CONFIG, ROOT, SCOPE, case_args, geometry_depth_limit, limits
 from ddevsim.dynamics_data.lift_upload import remote_episode_id, upload
 from ddevsim.scenarios.approach import DRY_ROAD_FRICTION
 from ddevsim.runtime.run_workspace import run_output_path, sha256_file, validate_identifier
@@ -36,10 +36,11 @@ def load_jobs(plan_path, batch_id):
     plan_sha = sha256_file(plan_path)
     config_sha = sha256_file(CONFIG)
     scope_sha = sha256_file(SCOPE)
-    scope = limits()
+    hold = plan.get("version")==2
+    scope = r7_scope() if hold else limits()
     if design.get("scope_sha256") != scope_sha or design.get("scope") != scope:
         raise ValueError("regenerate the plan with the current sampling scope")
-    if (plan.get("version") != 1 or len(plan["runs"]) != len(design["cases"]) or
+    if (plan.get("version") not in (1,2) or len(plan["runs"]) != len(design["cases"]) or
             not plan["runs"] or design["plan_sha256"] != plan_sha or design["controller_sha256"] != config_sha):
         raise ValueError("plan, design and frozen controller must match")
     source = hashlib.sha256()
@@ -63,9 +64,14 @@ def load_jobs(plan_path, batch_id):
                 length not in range(50, 101) or width not in widths or
                 abs(offset) > offset_limit or distance not in range(10, 16)):
             raise ValueError(f"invalid sampled geometry for {run_id}")
-        if not 1 <= depth <= geometry_depth_limit(length, width, maximum, wide=wide):
+        if hold:
+            args,settings=hold_job(case,run_id,row["geometry"],row["target_kph"])
+            if any(row.get(k)!=v for k,v in settings.items()):
+                raise ValueError("R7 controller or target changed")
+        elif not 1 <= depth <= geometry_depth_limit(length, width, maximum, wide=wide):
             raise ValueError("planned depth exceeds the sampling limit")
-        args = case_args(case, row["geometry"], scope)
+        else:
+            args = case_args(case, row["geometry"], scope)
         if entry != dict(strategy="shallow_press", case=case, run_id=run_id, args=args) or run_id in ids:
             raise ValueError("plan contains inconsistent or duplicate runs")
         ids.add(run_id)
@@ -143,6 +149,13 @@ def collect_one(job, previous, identity, args, batch):
     # Match the lift receiver's metadata keys; tire identity stays in provenance.
     from ddevsim.dynamics_data.engineering_audit import validate_actuation
     entry["actuator_sha256"] = validate_actuation(output, aligned["engineering"])
+    if row.get("controller_revision"):
+        cmd=metadata["speed_command"]
+        if (cmd["mode"]!="hold" or cmd["revision"]!=row["controller_revision"]
+            or cmd["target_kph"]!=row["target_kph"] or
+            result["speed_selection"].get("study_scope")!=r7_scope()["revision"] or
+            not result["simulation_pass"] or not metadata["imitation_trainable"]):
+            raise ValueError("failed R7 qualification, mismatched target or controller")
     metadata.pop("aligned_training")
     provenance = dict(
         code=manifest["code"],
@@ -189,10 +202,19 @@ def execute(jobs, identity, args):
     batch = ROOT / "runs" / "_batches" / args.batch_id
     batch.mkdir(parents=True, exist_ok=True)
     summary_path = batch / "training_batch.json"
-    lock = batch / "collector.lock"
-    with lock.open("x", encoding="ascii") as stream:
-        stream.write(str(os.getpid()))
+    if (batch / "collector.lock").exists():
+        raise ValueError("existing legacy collector lock")
+    lock = batch / "collector.lck"
+    # OS releases the lock even after an interrupted batch.
+    stream = lock.open("a+b")
     try:
+        stream.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
         summary = read(summary_path) if summary_path.exists() else dict(identity=identity, episodes={})
         if summary["identity"] != identity:
             raise ValueError("cannot resume a batch with changed code, inputs or plan")
@@ -266,7 +288,7 @@ def execute(jobs, identity, args):
               flush=True)
         return int(errors > 0)
     finally:
-        lock.unlink()
+        stream.close()
 
 
 def main():
@@ -289,6 +311,8 @@ def main():
     if args.remote_dir.rstrip("/").rsplit("/", 1)[-1] in {"wheel_lift_50hz", "shallow_press_50hz", "shallow_press_mf52_e1_50hz"}:
         parser.error("Tandem shallow data requires a separate remote directory")
     jobs, identity = load_jobs(args.plan.resolve(), args.batch_id)
+    if jobs and jobs[0][3].get("controller_revision") and args.remote_dir==DEFAULT_REMOTE:
+        args.remote_dir=DEFAULT_REMOTE+"_r7"
     if not args.execute:
         selected = jobs[:args.limit] if args.limit else jobs
         seconds = sum(row["stop_s"] for _, _, _, row in selected)
