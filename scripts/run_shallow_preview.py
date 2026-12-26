@@ -104,7 +104,11 @@ def main(argv=None):
     p.add_argument('--sampling-r7', action='store_true', help='fixed single-track handoff and hold-speed capture')
     p.add_argument('--dry-run',action='store_true')
     p.add_argument('--engineering-profile')
+    from ddevsim.vehicle_profiles.tandem import study
+    p.add_argument('--tire-study', choices=tuple(study.VARIANTS), help='diagnostics only, no training files')
     a=p.parse_args(argv)
+    if a.tire_study and not a.sampling_r7:
+        p.error('sensitivity runs require explicit R7 hold mode')
     if a.aligned_training_capture and a.tire_model=='mf52_research' and not a.engineering_profile:
         a.engineering_profile = 'e1'
     if a.engineering_profile and (not a.aligned_training_capture or a.tire_model!='mf52_research'):
@@ -239,6 +243,11 @@ def main(argv=None):
     if config.fixed_reference:
         case = replace(case, geometry=replace(case.geometry,
                        road_run_out_m=max(case.geometry.road_run_out_m, run_up + 5.)))
+    if a.tire_study:
+        from ddevsim.scenarios.pit import validate_case
+        edge=study.VARIANTS[a.tire_study].get('edge_transition_m',case.geometry.edge_transition_m)
+        case=replace(case,geometry=replace(case.geometry,edge_transition_m=edge))
+        validate_case(case,profile)
     supported=(a.engineering_profile=='e1' and priority and a.adaptive_speed and config.mode=='full'
                and a.tire_model=='mf52_research' and a.mf52_operating_mode==3114 and a.step_s==.0005
                and not any((a.probe,a.coast_contact_probe,a.model_diagnostic,a.contact_length_m,
@@ -250,17 +259,23 @@ def main(argv=None):
     if a.hold_speed_kph is not None and not a.use_tandem:
         p.error('constant speed needs the R5 tandem E1 plant')
     if a.sampling_r7:
-        from ddevsim.scenarios.sampling import expert_for, REVISION as scope_revision
+        from ddevsim.scenarios.sampling import expert_for, SPEED_BANDS, REVISION as scope_revision
         offset = a.center_y_m if a.case == 'wide' else (abs(a.center_y_m)-.63 if a.center_y_m is not None else 0.)
         geom = [a.length_m*100, width*100, a.depth_m*100, (offset or 0.)*100, a.approach_distance_m]
         if (any(abs(v-round(v))>1e-7 for v in geom)
             or expert_for(a.case, list(map(round,geom))) != 'shallow_press'):
             p.error('invalid R7 shallow scene')
         # Explicit physical-depth study. Keep legacy effective depth for tuning.
-        a.speed_selection.update(study_scope=scope_revision, inside_depth_study=True)
+        lo,hi=SPEED_BANDS[round(a.depth_m*100)]
+        if not lo <= a.hold_speed_kph <= hi:
+            p.error('target outside R7 depth-specific speed band')
+        a.speed_selection.update(study_scope=scope_revision, inside_depth_study=lo <= a.hold_speed_kph <= hi)
     if a.use_tandem:
         from ddevsim.strategies.shallow_press.tandem.profile import tuning,recipe
         a.contact_recipe=recipe()
+        if a.tire_study:
+            a.contact_recipe.update(contact_revision='diagnostic_only',study=a.tire_study,
+                                    geometry=asdict(study.geometry(a.tire_study)))
         a.lip_preview=asdict(tuning(a.case,a.depth_m))
         if a.hold_speed_kph is not None:
             from ddevsim.strategies.shallow_press.speed_hold import wide_step_weight
@@ -337,8 +352,13 @@ def execute_run(a,config,case,run,capture):
     if a.tire_model in ('mf52_compare','mf52_research'):
         from ddevsim.strategies.shallow_press.tire_comparison import make_mf52_tir,install_mf52_comparison,research_baseline_metadata,operating_mode_metadata
         model=run/'model/run_all.par';source=model.read_text(encoding='utf-8')
-        tir,record=make_mf52_tir(source);(run/'model/tire_comparison.tir').write_text(tir,encoding='ascii')
-        if a.tire_model=='mf52_research':record=research_baseline_metadata(record)
+        tir,record=make_mf52_tir(source)
+        if a.tire_study:
+            tir,study_hash=study.tir_variant(tir,a.tire_study)
+        (run/'model/tire_comparison.tir').write_text(tir,encoding='ascii')
+        if a.tire_study:
+            record.update(adopted=False,diagnostic_only=True,variation=study.VARIANTS[a.tire_study])
+        elif a.tire_model=='mf52_research':record=research_baseline_metadata(record)
         record=operating_mode_metadata(record,a.mf52_operating_mode)
         stage=Path(tempfile.gettempdir())/'DDEV_tire_comparison'/hashlib.sha256(str(run).encode('utf-8')).hexdigest()[:16]
         stage.mkdir(parents=True,exist_ok=False);tire=stage/'tire_comparison.tir';tire.write_text(tir,encoding='ascii')
@@ -378,7 +398,7 @@ def execute_run(a,config,case,run,capture):
         manifest['import_names'] = install_flat_exit_brakes(run/'model', manifest['import_names'])
         manifest['auxiliary_native_brake'] = dict(active=True, pressure_unit='MPa',
                                                   legacy_training_compatible=False)
-    capture_training = aligned_capture if not config.flat_exit_brake else None
+    capture_training = aligned_capture if not (config.flat_exit_brake or a.tire_study) else None
     # Additional telemetry changes no physical vehicle parameter.
     model=run/'model/run_all.par'; text=model.read_text(encoding='utf-8')
     extra=[root+w for root in ('My_Bk_','My_WC_') for w in ('L1','R1','L2','R2')]
@@ -477,7 +497,8 @@ def execute_run(a,config,case,run,capture):
               Path(parse_simfile(run/'model/simfile.sim')['DLLFILE']),Path(next(iter(libraries)).strip()))
         if a.use_tandem:
             from ddevsim.vehicle_profiles.tandem.interface import TandemRoad
-            callback_road=TandemRoad(*args,model.read_text(encoding='utf-8'))
+            opts={'params':study.geometry(a.tire_study)} if a.tire_study else {}
+            callback_road=TandemRoad(*args,model.read_text(encoding='utf-8'),**opts)
         else:
             callback_road=CallbackRoad(*args,a.road_callback)
     def command(t,exports):
@@ -559,7 +580,8 @@ def execute_run(a,config,case,run,capture):
         if config.policy=='adaptive_speed':
             from ddevsim.strategies.shallow_press.adaptive_speed import training_candidate
             if engineering:
-                data = engineering.finish()
+                data = (study.diagnostic_report(engineering,a.tire_study,tire,study_hash)
+                        if a.tire_study else engineering.finish())
                 manifest['engineering'] = result['engineering'] = data
                 if aligned_capture:
                     manifest['aligned_training']['engineering'] = data
@@ -570,6 +592,10 @@ def execute_run(a,config,case,run,capture):
                     result.update(status='FAIL', simulation_pass=False)
             result['speed_selection']=a.speed_selection
             result['expert_training']=training_candidate(result, aligned_plant=aligned_capture is not None)
+            if a.tire_study:
+                result['scope']='TIRE_SENSITIVITY_ONLY'
+                result['expert_training']['eligible']=False
+                result['expert_training']['checks']['production_plant']=False
             if a.passive_suspension:
                 result['scope'] = 'PASSIVE_SUSPENSION_COMPARISON_ONLY'
                 result['expert_training']['eligible'] = False

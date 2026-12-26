@@ -116,6 +116,10 @@ def configure_dynamic_plant(model, import_names):
 
 def verify_dynamic_plant(model, record):
     """Verify TruckSim's own output, independent of the requested configuration."""
+    return _verify_tire_echo(model,record,TIRE_SHA256)
+
+
+def _verify_tire_echo(model,record,expected_sha):
     echo, = (model / "output").glob("*_echo.par")
     text = echo.read_text(encoding="latin1")
     tires = re.findall(r"(?m)^DELFT_TYRE_DATA[ \t]+(.+?)\s*$", text)
@@ -125,7 +129,7 @@ def verify_dynamic_plant(model, record):
             or re.findall(r"(?m)^OPT_TIRE_MODEL\([^)]+\)\s+(\S+)", text) != ["8"] * 4
             or re.findall(r"(?m)^DELFT_TYRE_SW\s+(\S+)", text) != ["3114"] * 4
             or tires != [record["tire_path"]] * 4
-            or hashlib.sha256(Path(record["tire_path"]).read_bytes()).hexdigest() != TIRE_SHA256
+            or hashlib.sha256(Path(record["tire_path"]).read_bytes()).hexdigest() != expected_sha
             or len(re.findall(r"(?im)^DELFT_TYRE_DLL +.*tno_delfttyre[.]dll", text)) != 4):
         raise ValueError("TruckSim echo does not confirm the zero-brake MF52 plant")
     return dict(record, echo_verified=True, echo_sha256=hashlib.sha256(echo.read_bytes()).hexdigest(),
