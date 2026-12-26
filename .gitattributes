@@ -2,3 +2,5 @@
 **/run_all.par binary
 *.csv.gz binary
 *.png binary
+# Scheduler bytes are pinned on first use by the R7 stream ledger.
+scripts/run_r7_stream.py text eol=lf

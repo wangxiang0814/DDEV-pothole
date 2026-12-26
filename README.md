@@ -1,12 +1,14 @@
 # DDEV TruckSim 专家策略平台
 
-**R7 八轮预实验**　[双专家 8/8 与服务器 M7 复核](docs/R7_CAMPAIGN.md) · [逐轮证据](evidence/r7_review02.json)。五文件交付包含 E1 前 2 kHz 请求、首步与实际动作。正式 2,048 轮尚未启动。
+**R7 正式采集**　[两路求解、后台上传与断点恢复](docs/R7_STREAM.md)。2,048 轮计划已启动。运行中请用下方只读看板，避免重复启动。
+
+**R7 八轮预实验**　[双专家 8/8 与服务器 M7 复核](docs/R7_CAMPAIGN.md) · [逐轮证据](evidence/r7_review02.json)。五文件交付包含 E1 前 2 kHz 请求、首步与实际动作。
 
 **R7 单轮审核**　[场景初始化与看板](docs/R7_CAMPAIGN.md) · [样例回执与字段形状](evidence/r7_review01.json)。终端可使用 `python -u scripts/run_r7_campaign.py --watch` 只读查看进度。
 
 **R7 双专家 2,048 轮采集**　[启动、续传和数据字典](docs/R7_CAMPAIGN.md) · [逐轮计划](evidence/r7_2048_plan.csv)。两期各 1,024 轮，默认命令只预检，显式加入 `--execute` 才执行。
 
-**R7 采样前验证**　[交接范围、轮胎敏感性、分批上传与日志归档](docs/R7_SAMPLING.md) · [原生结果与服务器回读](evidence/r7_sampling.json)。单轮迹 1–9 cm 浅坑，10–40 cm 抬轮。尚未启动正式采样。
+**R7 采样前验证**　[交接范围、轮胎敏感性、分批上传与日志归档](docs/R7_SAMPLING.md) · [原生结果与服务器回读](evidence/r7_sampling.json)。单轮迹 1–9 cm 浅坑，10–40 cm 抬轮。
 
 **R6 浅坑专家出坑修正**　[64 组复核与额外 2 组边界](docs/R6_HOLD64.md) · [结果图](evidence/r6_hold64.png) · [原始与复测指标](evidence/r6_hold64.json)。原设计首次通过 63/64，分轴修正并复测后 64/64，额外边界 2/2。
 
