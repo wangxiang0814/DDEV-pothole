@@ -33,3 +33,13 @@
 ```powershell
 python -m pytest -q tests/test_r7_stream.py tests/test_r7_overlap.py tests/test_r7_runtime.py tests/test_r7_campaign.py tests/test_r7_request_trace.py tests/test_r7_sampling.py
 ```
+
+## 离线采集期间的进度
+
+`python scripts/watch_r7_progress.py` 每 10 秒扫描冻结清单，按唯一 ID 显示进度。加 `--once` 可检查一次。SIMULATED 表示求解完成，包括未通过的工况。LOCAL QA 只计入主台账合格或本机独立校验通过的 ID。SERVER VERIFIED 只计入正式交付回执。原 `--watch` 只关心主台账，离线计算量可领先于该计数。
+
+`python scripts/check_r7_local.py --follow` 使用临时副本执行原有质量筛查、场景检查、五文件证据检查及轨迹去重。独立记录保存在 `runs/_checks/r7_full/independent_qa`，不替代正式上传前复核。使用 `--check 124 324 361 513` 可检查指定序号。已归档的深坑需要原生 CSV，批量检查会跳过缺少原始日志且未登记的记录。失败数据保持原样，不改阈值或挪用 ID。
+
+`scripts/prefetch_r7_local.py` 仅服务本机 R7 离线流程，默认预检。只在第一段交付队列已满、主队列暂停、第一期深坑原生计算已完整结束时，通过分段锁预取第二期未使用的独立目录。专用管理入口加 `--execute` 启动。它不另开主调度器，不能用作正常采集启动命令。最多两路积分，保留 32 GB 余量；日志在原位置使用 NTFS 透明压缩并复核 SHA256，五份交付文件不改写。主队列恢复推进后停止额外领取任务，已完成目录在主队列到达时按计划复核。
+
+离线期间的数量和上传进度不能相加。同一 ID 在不同阶段可以重复出现，在每项统计内部只计一次。服务器恢复后复核已收到的内容，补传缺失项。拒绝的样本不计作完成交付。
