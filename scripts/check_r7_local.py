@@ -1,7 +1,7 @@
 """Offline R7 checks on disposable copies. Never launch a solver or publish any data."""
 
 from pathlib import Path
-import argparse, csv, json, sys, tempfile, time, shutil, os, datetime
+import argparse, csv, json, sys, tempfile, time, shutil, zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "src")]
@@ -17,6 +17,43 @@ B = ROOT / "runs/_batches"
 
 def read(f):
     return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+
+
+def bind_lift_source(snapshot, original):
+    """Bind only the audit path to the real run. Never edit a live metadata file."""
+    if (
+        snapshot.parent.parent != D
+        or not snapshot.parent.name.startswith("qa_")
+        or snapshot.resolve() != snapshot
+        or original.resolve() != original
+        or original.parent != ROOT / "runs/wheel_lift/seed_repeat"
+        or snapshot.name != original.name
+    ):
+        raise ValueError("invalid QA snapshot")
+    path = snapshot / "training_batch_metadata.json"
+    meta = read(path)
+    if (
+        path.is_symlink()
+        or meta["episode_id"] != original.name
+        or meta["physical_audit"]["run"] != str(snapshot)
+        or read(snapshot / "run_manifest.json")["run_id"] != original.name
+    ):
+        raise ValueError("wrong lift audit provenance")
+    meta["physical_audit"]["run"] = str(original)
+    shallow.write(path, meta)
+
+
+def copy_input(p, out, name):
+    try:
+        shutil.copyfile(p / name, out / name)
+    except FileNotFoundError:
+        if name != "native_5ms.csv" or not (p / "verified_logs.zip").is_file():
+            raise
+        with zipfile.ZipFile(p / "verified_logs.zip") as z:
+            if z.namelist().count(name) != 1:
+                raise ValueError("missing or ambiguous native CSV")
+            with z.open(name) as src, (out / name).open("wb") as dst:
+                shutil.copyfileobj(src, dst)
 
 
 def audit(entry, base, job, row):
@@ -52,7 +89,7 @@ def audit(entry, base, job, row):
         if strategy == "wheel_lift":
             files.append("native_5ms.csv")
         for name in files:
-            shutil.copyfile(p / name, out / name)
+            copy_input(p, out, name)
         shutil.copytree(p / "model", out / "model")
         # No command is supplied to the local collector. The snapshot must already exist.
         snapshot = (k, out, [], side)
@@ -65,6 +102,8 @@ def audit(entry, base, job, row):
                 raise RuntimeError(item.get("error", k))
         if item.get("error") or not item.get("imitation_trainable"):
             raise ValueError("ineligible capture " + k)
+        if strategy == "wheel_lift":
+            bind_lift_source(out, p)
         remote, _, meta, proof = prepare(
             out,
             k,
@@ -85,6 +124,7 @@ def audit(entry, base, job, row):
             trajectory_sha256=meta["trajectory_sha256"],
             actuator_sha256=item["actuator_sha256"],
             samples=meta["samples"],
+            audit_version=2,
         )
 
 
@@ -121,12 +161,23 @@ def main():
                 assert job[0] == k
                 out = D / (k + ".json")
                 record = read(out)
-                if k in confirmed and not opt.check:
-                    if record and confirmed[k]["proof"] != record["proof"]:
+                if k in confirmed:
+                    if record and any(
+                        confirmed[k][name] != record[name]
+                        for name in (
+                            "remote_id",
+                            "proof",
+                            "sha256",
+                            "actuator_sha256",
+                            "trajectory_sha256",
+                            "samples",
+                        )
+                    ):
                         raise ValueError("offline and live proof mismatch " + k)
-                    known += 1
-                    continue
-                if not record:
+                    if not opt.check:
+                        known += 1
+                        continue
+                if not record or opt.check:
                     m = read(job[1] / "run_manifest.json")
                     if m.get("run_status") != "COMPLETED":
                         continue
@@ -145,7 +196,14 @@ def main():
                         ).exists()
                     ):
                         continue
-                    record = audit(r, base, job, config[k])
+                    fresh = audit(r, base, job, config[k])
+                    if record and any(
+                        fresh[name] != record[name]
+                        for name in fresh
+                        if name != "audit_version"
+                    ):
+                        raise ValueError("recheck mismatch " + k)
+                    record = fresh
                     if k in confirmed and confirmed[k]["proof"] != record["proof"]:
                         raise ValueError("reference delivery mismatch " + k)
                     print("PASS", ix + 1, k, record["samples"], flush=True)
