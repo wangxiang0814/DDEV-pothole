@@ -2,8 +2,8 @@
 
 import numpy as np
 
-REVISION = "short1"
-TRANSFER_NM = 30.0
+REVISION = "short2"
+TRANSFER_NM = 85.0
 SLIP_GAIN = 75.0
 
 
@@ -18,7 +18,8 @@ def weight(length_m, width_m, depth_m, kph):
 def redistribute(torque, capacity, slip, remaining, scale):
     """Move positive drive to the same-side rear tire, preserving side totals."""
     # Smoothly build rear assistance before contact with the exit lip.
-    pulse = np.clip(1.0 - abs(remaining[:2] - 0.12) / 0.07, 0.0, 1.0)
+    pulse = np.clip((0.075 - abs(remaining[:2] - 0.12)) / 0.055, 0.0, 1.0)
+    pulse = pulse * pulse * (3.0 - 2.0 * pulse)
     request = scale * pulse * (TRANSFER_NM + SLIP_GAIN * np.clip(slip[:2], 0.0, 0.20))
     # Leave rear braking and loss of contact under the original controller.
     available = np.where(
