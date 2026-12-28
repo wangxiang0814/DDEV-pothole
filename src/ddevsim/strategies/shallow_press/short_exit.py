@@ -2,8 +2,9 @@
 
 import numpy as np
 
-REVISION = "short2"
-TRANSFER_NM = 85.0
+REVISION = "short3"
+FRONT_RELIEF_N = 900.0
+TRANSFER_NM = 30.0
 SLIP_GAIN = 75.0
 
 
@@ -13,6 +14,13 @@ def weight(length_m, width_m, depth_m, kph):
     length = max(0.0, min(1.0, (0.58 - length_m) / 0.04))
     speed = max(0.0, min(1.0, (kph - 1.90) / 0.15))
     return (1.0 - abs(depth_m - 0.04) / 0.01) * length * speed
+
+
+def relief(remaining,load,scale):
+    # Relieve the leading axle before the contact patch reaches the rising lip.
+    # Fade out the pull for a lightly loaded tire, keeping all contact guards.
+    w = np.clip(1.0-abs(remaining[:2]-0.142)/0.095,0.,1.)
+    return FRONT_RELIEF_N*scale*w*w*(3.-2.*w)*np.clip((load-1500.)/900.,0.,1.)
 
 
 def redistribute(torque, capacity, slip, remaining, scale):

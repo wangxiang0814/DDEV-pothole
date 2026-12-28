@@ -201,6 +201,9 @@ class CrawlActuation:
                 remaining = scene['start_station_m']+scene['length_m']-stations
                 pulse = _clip(1.-abs(remaining-.05-lead)/.13,0.,1.)
                 target[4:8] -= min(2400., 50000.*(scene['depth_m']-.02))*pulse*covered
+                if self.short_exit_scale and .035 < remaining[0] < .25:
+                    front_load = np.array([feedback['Fz_L1'], feedback['Fz_R1']])
+                    target[4:6] -= short_exit.relief(remaining,front_load,self.short_exit_scale)
             target[4:8]=_clip(target[4:8]+self.load_correction,-c.force_working_limit_n,c.force_working_limit_n)
         # Comparison only. Cut the four active requests downstream of every
         # outer and fast correction, before slew limits and E1 actuator dynamics.
