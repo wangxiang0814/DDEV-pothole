@@ -6,6 +6,7 @@ refinement changes neither control sample period. No tire-force cancellation.
 import math
 import numpy as np
 from .fast_load import FastLoadFeedback
+from . import short_exit
 from .contact_kinematics import WheelMotion
 from .traction import flat_road_torque, slip_limited_torque, transfer_contact_torque
 
@@ -24,6 +25,7 @@ class CrawlActuation:
     def __init__(self,config):
         self.passive_reference = False
         self.edge_damping = False
+        self.short_exit_scale = 0.
         self.config=config;self.command=np.zeros(9);self.motor_target=np.zeros(4)
         self.next_motor=0.;self.motor_ticks=0
         self.contact=np.zeros(4,bool);self.contact_since=np.full(4,np.nan)
@@ -138,6 +140,10 @@ class CrawlActuation:
                                 # Damp the tire transient even before the leading lip.
                                 trim = _clip(-135.*(slip + .009*self.slip_acceleration), -40., 40.)
                             desired = _clip(desired+trim, -capacity, capacity)
+                            if self.short_exit_scale and phase == 'CROSSING':
+                                if .04 < scene['length_m']-distance[0] < .20:
+                                    desired = short_exit.redistribute(desired,capacity,slip,
+                                                                      scene['length_m']-distance,self.short_exit_scale)
                 else:
                     if c.fixed_reference and event_context is not None:
                         held_speed = event_context.get('body_speed_at_outer_tick_m_s')

@@ -289,6 +289,11 @@ def main(argv=None):
                     'lead_s': a.lip_preview['lead_s'] - a.speed_selection['front_lip_delay_s'],
                 }
                 a.speed_selection['controller_revision'] += '_axle4'
+                from ddevsim.strategies.shallow_press import short_exit
+                scale=short_exit.weight(a.length_m,width,a.depth_m,a.hold_speed_kph)
+                if scale:
+                    a.speed_selection['short_exit_scale']=scale
+                    a.speed_selection['controller_revision'] += '_'+short_exit.REVISION
             if step:
                 # Reserve torque slew before both tires climb the far lip.
                 a.lip_preview['lead_s'] += .055*step
@@ -447,6 +452,8 @@ def execute_run(a,config,case,run,capture):
         if config.flat_exit_brake:
             raise ValueError('engineering uses only the nine standard inputs')
         bridge.actuation.edge_damping = True
+        if a.use_tandem and a.hold_speed_kph is not None:
+            bridge.actuation.short_exit_scale = a.speed_selection.get('short_exit_scale',0.)
         bridge.actuation.passive_reference = a.passive_suspension
         if capture_training is not None:
             from ddevsim.dynamics_data.request_trace import RecordingEngineering as Engineering
@@ -455,6 +462,7 @@ def execute_run(a,config,case,run,capture):
         ('preview.py','config.py','controller.py','traction.py','native.py','actuation.py','assessment.py','tire_comparison.py','body_control.py','contact_kinematics.py','suspension_geometry.py','fast_load.py',
          'event_config.py','event_phases.py','event_speed.py','event_controller.py','event_assessment.py','road_callback.py')]
     if a.hold_speed_kph is not None:
+        sources.append(ROOT/'src/ddevsim/strategies/shallow_press/short_exit.py')
         sources.append(ROOT/'src/ddevsim/strategies/shallow_press/speed_hold.py')
     if config.fixed_reference:
         sources.append(ROOT/'src/ddevsim/strategies/shallow_press/fixed_speed.py')
